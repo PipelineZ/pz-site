@@ -64,6 +64,10 @@ crm:
           # capture_instance: dbo_orders -- sqlserver only; default {schema}_{table}
 ```
 
+On Postgres, give each environment (each state store) its own slot with `slot:` when two of them
+read the same database, for example dev and prod. A slot belongs to the store that created it:
+a run never drops or reads past a slot another store reads, and stops with a message instead.
+
 ### 2. Declare the merge sink with on_delete
 
 A cdc-fed write must use `strategy: merge`. Any other strategy is refused at compile time
@@ -108,11 +112,13 @@ the last run's log position, then exits.
 ```console
 $ pz cdc status
 dataset                      position             stored token         retained     health
-crm.orders                   pz_crm_orders         000000180000A1B2    1048576      healthy
+crm.orders                   pz_crm_orders         000000180000A1B2@pz_crm_orders    1048576      healthy
 ```
 
 Exit code is `0` when every entity is healthy, `1` if any is unhealthy. `position` is the slot
-name on Postgres or the capture instance on SQL Server. `retained` is bytes of WAL still held for
+name on Postgres or the capture instance on SQL Server. A Postgres token names the slot it was
+read from (`<lsn>@<slot>`); a token stored by an earlier pz is the bare LSN, and is rewritten in
+the new form the next time a run reads a change. `retained` is bytes of WAL still held for
 this entity on Postgres; SQL Server always reports `-`.
 
 ## Reset an entity's CDC state
@@ -136,6 +142,10 @@ to run by hand instead.
 | `PZ0336` at compile time | A cdc-fed merge output has no `on_delete`. Add `delete`, `soft`, or `ignore`. |
 | `PZ0337` at compile time | `on_delete` is declared on an output that isn't CDC-fed, or its delete keys can't be routed through a multi-source pipeline. |
 | `PZ0338` while running | The source connector doesn't support change capture, or its landed change rows are malformed. |
+| `replication slot '...' already exists, and this state store has no position for '...'` | Another environment's store may read that slot. Set a distinct `slot:` for this environment. If the slot is an orphan (a crashed first run), drop it with `pz cdc drop --force <connection>.<entity>`. |
+| `replication slot '...' was confirmed past this state store's position` | Another reader consumed changes this store never read. Give this environment its own `slot:` first, then run with `--full-refresh` to resync. A full refresh on the shared slot would drop the other reader's slot. |
+| `this state store's position for '...' was read from replication slot '...', but the dataset now reads replication slot '...'` | `slot:` changed. Run with `--full-refresh` to snapshot into the new slot, and drop the old one if nothing else reads it. |
+| `PZ0548` from `pz cdc drop` | The store cannot show the slot is its own. Check no other environment reads it, then `pz cdc drop --force`. |
 | A replication error polling for changes | The retained WAL exceeded `max_slot_wal_keep_size` and Postgres invalidated the slot. Run `pz cdc drop`, then `pz run --full-refresh`. |
 | A run fails on a `TRUNCATE` | Postgres reports a `TRUNCATE` as one table-level event with no per-row deletes, so pz refuses to report a green run over rows that should have been removed. Empty the destination table by hand, then `pz run --full-refresh`. `--full-refresh` alone is not enough: a merge never removes rows its input omits. |
 | `sqlserver cdc failed: Invalid column name '...'` | A column was added to the base table after `sp_cdc_enable_table` ran. Disable and re-enable capture on the table, then `pz run --full-refresh`. |

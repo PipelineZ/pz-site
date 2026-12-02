@@ -33,6 +33,23 @@ run 20260902T092011003Z-3b7a: 5 succeeded, 0 failed, 0 skipped (.pz/runs/2026090
 Anything with no check downstream is skipped. `pz test` takes `--select` to narrow which checks
 run, but no positional flow name: see [Selecting nodes](/concepts/selecting-nodes/).
 
+`pz test` is read-only. It records its own run (its directory under `.pz/runs`, or its rows in a
+SQL Server state store) and changes no state:
+
+- A cdc dataset is read as a full snapshot of the table. No replication slot is opened, created,
+  dropped or confirmed, so testing a large cdc table scans all of it.
+- An incremental or feed dataset reads from its stored position, the same delta a `pz run` would
+  read, and that position does not advance.
+- Schema baselines are compared but never written. Under `on_source_drift: fail` a test still
+  fails on drift; a dataset seen for the first time records nothing.
+- No watermark or sync token advances, no earlier run is swept by retention, and
+  `.pz/target/plan.json` keeps the last run's plan.
+- A SQL Server state store's schema is never created or migrated. On a store that is not at this
+  pz's schema version, `pz test` stops with `PZ0549`: run `pz run` once with this pz first.
+
+One known exception: a Kafka source still commits its consumer-group offsets during a test, so
+the next run starts after what the test read.
+
 ### 2. Gate a run behind checks passing
 
 A check is observational. It fails the run but does not stop its pipeline's sink writes: the
@@ -60,8 +77,10 @@ ok orders_enriched 3 rows 5ms
 run 20260902T092530118Z-c41f: 3 succeeded, 0 failed, 0 skipped (.pz/runs/20260902T092530118Z-c41f/run_results.json)
 ```
 
-`pz retry` reads the most recent run's `run_results.json` and re-executes only the nodes that
-didn't succeed, plus the ancestors they need. Succeeded source loads are not re-extracted: their
+`pz retry` reads the newest run that is not a `pz test` and re-executes only the nodes that
+didn't succeed, plus the ancestors they need. A test changed no state, so it is never the run to
+resume: a failed run followed by a passing `pz test` still retries the failed run. `pz runs` shows
+which is which in its `COMMAND` column (`run` or `test`). Succeeded source loads are not re-extracted: their
 staged tables are copied from the failed run's retained staging database, so the source system
 isn't contacted again for data it already delivered. Sinks that already committed are carried
 forward, which lets a watermark advance once the retry succeeds. `pz retry` takes no `--select`
@@ -91,7 +110,9 @@ $ pz test; echo $?
 | A check fails but the sink still wrote the rows | This is expected: checks are observational. Chain `pz test && pz run` if the write must be gated. |
 | `PZ0113` at compile time | A check's type is misspelled, or its options are malformed. Fix it before any data moves. |
 | `PZ0510` from `pz test` or `pz run` | A check found violating rows. Read the row sample in `run_results.json`, or opt out with `sample_values: false`. |
-| `pz retry` says "nothing to retry" but you expected a resume | The last run already succeeded. Check `pz state show` or `run_results.json` for the run you meant. |
+| `pz retry` says "nothing to retry" but you expected a resume | The newest run that is not a test already succeeded. Check `pz runs` for the run you meant. |
+| `note: cannot tell whether run ... was a pz run or a pz test` | The run was recorded in a SQL Server state store before it kept the command (`pz runs` shows `?`). `pz retry` treats it as a run, as before. If it was a test, run `pz run` instead. |
+| `PZ0549` from `pz test` | The SQL Server state store's schema is older than this pz, or not created yet, and a test never migrates it. Run `pz run` once with this pz, then test. |
 | A retried node re-extracts everything instead of reusing staged data | The prior run's staging database was deleted (by `pz clean`, for example), or `--full-refresh` was passed. Reuse only applies to the immediately prior run's own staging file. |
 
 ## Related

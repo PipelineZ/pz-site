@@ -18,10 +18,10 @@ you need an exact flag or default. For the narrative version of how a run procee
 | `pz compile` | Render pipelines and build the DAG, without running anything. |
 | `pz plan` | Show the execution strategy the engine would use for each node. |
 | `pz run` | Execute a flow end to end: read, transform, check, write. |
-| `pz test` | Run data checks and their required ancestors, without writing to sinks. |
-| `pz retry` | Re-run the last run's failed and skipped nodes. |
+| `pz test` | Run data checks and their required ancestors, without writing to sinks or changing state. |
+| `pz retry` | Re-run the failed and skipped nodes of the newest run that is not a test. |
 | `pz ls` | List every node in the compiled DAG, in topological order. |
-| `pz runs` | List prior runs, newest first, with their status, timing, and provenance. |
+| `pz runs` | List prior runs, newest first, with their command (run or test), status, timing, and provenance. |
 | `pz preview` | Show a sample of a source or pipeline, from a run or computed fresh. |
 | `pz staging query` | Run one read-only SELECT against a finished run's staging. |
 | `pz connectors` | List every registered connector and its capabilities. |
@@ -169,6 +169,14 @@ See also: [How a run works](/concepts/how-a-run-works/), [Delivery guarantees](/
 Run data checks (`not_null`, `unique`, `row_count`, `freshness`, `accepted_values`, `custom_sql`)
 and their required ancestors, the owning pipeline and its sources, without executing any sink.
 
+Read-only: a test records its own run and changes no state. A cdc dataset is read as a full
+snapshot (no replication slot is touched); an incremental or feed dataset reads from its stored
+position, and nothing advances. No schema baseline, watermark, sync token or `.pz/target/plan.json`
+is written, and no earlier run is swept. A SQL Server state store's schema is never created or
+migrated: a store that is not at this pz's version is refused with `PZ0549`. Known exception: a
+Kafka source still commits its consumer-group offsets. A test's `run_results.json` carries
+`"command": "test"`, which `pz retry` uses to look past it.
+
 ```console
 $ pz test --select tag:daily
 ```
@@ -191,8 +199,11 @@ See also: [Checks](/concepts/checks/).
 
 ## pz retry
 
-Re-run the last run's failed and skipped nodes, plus their required ancestors, against the
-current project. Takes no `--select` or `--vars`: retry re-runs the prior intent verbatim.
+Re-run the failed and skipped nodes of the newest run that is not a `pz test`, plus their
+required ancestors, against the current project. A test changed no state, so retry looks past
+it. A run recorded in a SQL Server state store before the store kept the command cannot be told
+apart from a test; retry treats it as a run and prints a note saying so. Takes no `--select` or
+`--vars`: retry re-runs the prior intent verbatim.
 
 ```console
 $ pz retry --fail-fast
@@ -233,8 +244,10 @@ See also: [Selecting nodes](/concepts/selecting-nodes/).
 
 ## pz runs
 
-List prior runs, newest first, with their status, timing, and provenance (how many nodes were
-`reused` or `carried_forward` from an earlier run). Reads only `state:` out of `project.yml`, the
+List prior runs, newest first, with their command (`run` or `test`), status, timing, and
+provenance (how many nodes were `reused` or `carried_forward` from an earlier run). The command is
+`?` in the table, and `null` in `--json`, for a run recorded in a SQL Server state store before
+the store kept it. Reads only `state:` out of `project.yml`, the
 same way `pz clean` does, so a broken pipeline or connections.yml never stops it reporting what
 already ran. Works identically under a remote state backend.
 
@@ -481,6 +494,13 @@ $ pz cdc status
 Drop server-side change-capture state for one CDC entity and clear pz's sync-state entry for it,
 so the next run re-snapshots. Exactly one target; there is no bulk drop.
 
+On Postgres, a replication slot may be read by another environment that shares the database, so
+the drop is refused (`PZ0548`) when the slot exists and this state store cannot show it is its
+own: the store holds no position for the entity, holds a position read from another slot, or
+holds a position another reader has confirmed the slot past. Give each environment its own slot
+with `sync.slot`. Use `--force` only for an orphan, such as a slot a crashed first run left behind.
+A drop with no slot to drop, and a SQL Server drop, are never refused.
+
 ```console
 $ pz cdc drop crm.orders
 ```
@@ -488,6 +508,7 @@ $ pz cdc drop crm.orders
 | Option | Meaning | Default |
 |---|---|---|
 | `<target>` | The CDC entity to drop, as `<connection>.<entity>`. Exactly one required. | required |
+| `--force` | Drop the replication slot even though this state store cannot show it is its own. It may be another environment's, so use only for an orphan. | off |
 | `--project <project>` | Project directory. | current directory |
 | `--log-format <log-format>` | Output format: `text` or `json` (NDJSON `cdc_status` / `cdc_dropped` events, see [Events](/reference/events/)). | `text` |
 | `--state-url <state-url>` | Run-scoped HTTP state endpoint (absolute `http(s)` URL). Outranks `project.yml`'s `state:` and `PZ_STATE_*`; the token comes from `PZ_STATE_TOKEN`. | none |
