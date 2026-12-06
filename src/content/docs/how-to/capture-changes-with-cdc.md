@@ -112,14 +112,18 @@ the last run's log position, then exits.
 ```console
 $ pz cdc status
 dataset                      position             stored token         retained     health
-crm.orders                   pz_crm_orders         000000180000A1B2@pz_crm_orders    1048576      healthy
+crm.orders                   pz_crm_orders         000000180000A1B2@pz_crm_orders#end    1048576      healthy
 ```
 
 Exit code is `0` when every entity is healthy, `1` if any is unhealthy. `position` is the slot
 name on Postgres or the capture instance on SQL Server. A Postgres token names the slot it was
-read from (`<lsn>@<slot>`); a token stored by an earlier pz is the bare LSN, and is rewritten in
-the new form the next time a run reads a change. `retained` is bytes of WAL still held for
-this entity on Postgres; SQL Server always reports `-`.
+read from and where the last delivered transaction ended (`<lsn>@<slot>#end`), and the next run
+starts there, so each change is delivered once. A token stored by pz 0.23.0 or earlier
+(`<lsn>@<slot>`, or a bare LSN) still reads: the first run from it delivers its last transaction
+once more, then stores the new form. pz 0.23.0 and earlier refuse a `#end` token ("was read from
+replication slot '<slot>#end'"), so upgrade every pz that runs the dataset together and do not
+go back below 0.24.0. `retained` is bytes of WAL still held for this entity on Postgres; SQL
+Server always reports `-`.
 
 ## Reset an entity's CDC state
 
