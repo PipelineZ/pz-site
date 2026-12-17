@@ -125,7 +125,7 @@ of skipping changes: empty the tables the dataset feeds, since a merge never rem
 server no longer has, then run with `--full-refresh`. A failover that kept the position goes on
 polling. A token stored by pz 0.23.0 or earlier (`<lsn>@<slot>`, or a bare LSN) still reads: the
 first run from it delivers its last transaction once more, then stores the new form. pz 0.23.0
-and earlier refuse the new form ("was read from replication slot '<slot>#tl...'"), so upgrade
+and earlier refuse the new form (`was read from replication slot '<slot>#tl...'`), so upgrade
 every pz that runs the dataset together and do not go back below 0.24.0. The Postgres role needs
 the REPLICATION attribute, which CDC already requires. `retained` is bytes of WAL still held for this entity on Postgres; SQL
 Server always reports `-`.
