@@ -8,6 +8,9 @@ sidebar:
 Every error `pz` raises carries a stable `PZ####` code, grouped below by the stage of the
 system that raises it. A console error prints as `error PZ####: <message> (<file>:<line>) —
 hint: <hint>`, though `file`, `line`, and `hint` are each omitted when the error carries none.
+To look a code up from the terminal or from an agent, run [`pz explain <code>`](/reference/cli/#pz-explain)
+or call the MCP tool `pz_explain`; both read the same offline catalog (since pz 0.25.0), which
+carries a name, an area and a description for every code below.
 
 ## 01xx: Loading
 
@@ -239,7 +242,7 @@ maintenance.
 
 ## 06xx: MCP
 
-The `pz mcp` authoring and verification surface. Every other error an MCP tool returns is one of
+The `pz mcp` authoring and verification surface, and `pz explain`. Every other error an MCP tool returns is one of
 the codes above, unchanged. See the [MCP contract](/reference/mcp-contract/) for the full tool
 table.
 
@@ -256,6 +259,8 @@ table.
 | `PZ0609` | McpToolFailed | A tool handler failed with an exception no handler-level catch classified. | Any `pz mcp` tool |
 | `PZ0610` | McpDocsResponseTooLarge | A documentation response (the `llms.txt`/`llms-full.txt` fetch, or an individual page, over http or a `file:` mirror) exceeded the 25 MB cap the docs tools refuse to consume. Never a silent truncation. | `pz mcp` documentation tools |
 | `PZ0611` | McpClientConfigHasComments | `pz mcp init`'s target client config file legally carries comments or trailing commas (JSONC), which pz cannot round-trip while merging in the `pz` server entry — refused rather than silently stripping the comments. The message pastes in the exact entry to add by hand. | `pz mcp init` |
+| `PZ0612` | McpStagingQueryRedacted | `pz_staging_query` was asked about a run in which a node has a `redact: true` column, or about a run with no preview index (written by an older pz), so redaction cannot be ruled out. A query can rename and join columns, so the mark cannot follow the values into the result; the error names the nodes. Use `pz_preview`, which masks the marked columns, or drop `redact: true` if the column is not sensitive. | `pz_staging_query` under `pz mcp --allow-data` |
+| `PZ0613` | ExplainCodeUnknown | `pz explain` or `pz_explain` was given a string that is not a known error code, or `pz explain` was given neither a code nor `--all`. The message names the nearest code when one is a single edit away. | `pz explain`, `pz_explain` |
 
 ## Retired codes
 

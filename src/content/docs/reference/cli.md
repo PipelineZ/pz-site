@@ -25,6 +25,7 @@ you need an exact flag or default. For the narrative version of how a run procee
 | `pz preview` | Show a sample of a source or pipeline, from a run or computed fresh. |
 | `pz staging query` | Run one read-only SELECT against a finished run's staging. |
 | `pz connectors` | List every registered connector and its capabilities. |
+| `pz explain` | Explain an error code offline: what raises it and how to fix it. |
 | `pz restore` | Resolve and download declared non-builtin connector packages. |
 | `pz connector test` | Run protocol conformance checks against an out-of-process connector. |
 | `pz cdc status` | Report change-capture health for every CDC entity. |
@@ -81,6 +82,7 @@ $ pz validate --connect
 | `--vars <vars>` | JSON object of var overrides. | none |
 | `--connect` | Also probe connectivity and detect schema drift (tier 5). | off |
 | `--no-lock-check` | Skip `pz.lock.json` drift verification against `project.yml`. | off |
+| `--json` | Print one JSON line, the [MCP envelope](#json-output), instead of text. | off |
 
 See also: [Validation and errors](/concepts/validation-and-errors/), [Error codes](/reference/error-codes/).
 
@@ -97,6 +99,7 @@ $ pz compile
 | `--project <project>` | Project directory. | current directory |
 | `--vars <vars>` | JSON object of var overrides. | none |
 | `--select <select>` | dbt-style node selector restricting which nodes are processed. | none |
+| `--json` | Print one JSON line, the [MCP envelope](#json-output), instead of text. | off |
 
 See also: [How a run works](/concepts/how-a-run-works/).
 
@@ -128,6 +131,7 @@ rows, not the size of the source.
 | `--select <select>` | dbt-style node selector restricting which nodes are processed. | none |
 | `--all` | Select the whole project. Required for bare `pz run` when the project has 2+ independent flows. | — |
 | `--no-lock-check` | Skip `pz.lock.json` drift verification against `project.yml`. | off |
+| `--json` | Print one JSON line, the [MCP envelope](#json-output), instead of text. | off |
 
 See also: [How a run works](/concepts/how-a-run-works/), [Selecting nodes](/concepts/selecting-nodes/).
 
@@ -239,6 +243,12 @@ $ pz ls --select +orders_enriched
 | `--project <project>` | Project directory. | current directory |
 | `--vars <vars>` | JSON object of var overrides. | none |
 | `--select <select>` | dbt-style node selector restricting which nodes are processed. | none |
+| `--json` | Print one JSON line, the [MCP envelope](#json-output), instead of text. | off |
+
+With `--json`, `result` is `{"nodes":[{"id","name","kind","dependsOn","tags","file"}]}`, in the same
+topological order as the text output. `kind` is spelled as in `pz_compile` (`SourceLoad`, `Pipeline`,
+`Check`, `SinkWrite`), `dependsOn` holds node names, and `tags` and `file` are what the node declares
+(`file` is project-relative).
 
 See also: [Selecting nodes](/concepts/selecting-nodes/).
 
@@ -424,8 +434,38 @@ $ pz connectors
 |---|---|---|
 | `--project <project>` | Project directory. | current directory |
 | `--vars <vars>` | JSON object of var overrides. | none |
+| `--json` | Print one JSON line, the [MCP envelope](#json-output), instead of text. | off |
+
+With `--json`, `result` is `{"connectors":[{"name","package","version","builtin","sdk","capabilities","tiers"}]}`:
+one entry per registered connector, with the same facts the text table prints.
 
 See also: [Connectors](/concepts/connectors/).
+
+## pz explain
+
+Explain a PZ error code from the catalog built into `pz`: its name, its area, what raises it, and
+how to fix it. Offline, and needs no project.
+
+```console
+$ pz explain PZ0214
+$ pz explain --all
+```
+
+The code may be written `PZ0214`, `pz0214` or `0214`. A string that is not a known code exits `2`
+with `PZ0613`, naming the nearest code when one is a single edit away. Running with neither a code
+nor `--all` is also `PZ0613`.
+
+| Option | Meaning | Default |
+|---|---|---|
+| `<code>` | The error code to explain. | required unless `--all` |
+| `--all` | List every code, one per line: code, area and name. | off |
+| `--json` | Print one JSON line, the [MCP envelope](#json-output). | off |
+
+With `--json`, `result` is `{"code","name","area","description"}` for one code and
+`{"codes":[...]}`, each entry with those four fields, for `--all`. This is what the MCP tool
+`pz_explain` returns. The full list is also on the [Error codes](/reference/error-codes/) page.
+
+See also: [Error codes](/reference/error-codes/), [MCP contract](/reference/mcp-contract/).
 
 ## pz restore
 
@@ -553,6 +593,7 @@ $ pz state show crm.orders
 |---|---|---|
 | `<key>` | A single `<connection>.<entity>` to detail, with its run history. | list everything |
 | `--project <project>` | Project directory. | current directory |
+| `--json` | Print one JSON line, the [MCP envelope](#json-output), instead of text. With a `<key>`, only that key's entries. | off |
 
 ### pz state rollback
 
@@ -642,6 +683,7 @@ $ pz mcp
 |---|---|---|
 | `--project <project>` | Project directory. | current directory |
 | `--allow-run` | Also expose `pz_run`/`pz_retry`/`pz_run_results`, letting a connected agent move real data. | off |
+| `--allow-data` | Also expose `pz_preview`/`pz_staging_query`, letting a connected agent read rows of the project's data (pz 0.25.0). Independent of `--allow-run`. | off |
 
 ### pz mcp init
 
@@ -657,6 +699,7 @@ $ pz mcp init claude-code vscode
 | `<clients>` | One or more of `vscode`, `claude-code`, `copilot-cli`, `opencode`. | none |
 | `--all` | Wire up all four clients. | off |
 | `--allow-run` | Bake `--allow-run` into every generated pz server entry. | off |
+| `--allow-data` | Bake `--allow-data` into every generated pz server entry (pz 0.25.0). | off |
 | `--skill-locations <skill-locations>` | Comma-separated install locations: `standard`, `claudecode`, `github`, `opencode`, or `all`/`none`. | `standard` plus the locations the chosen clients imply |
 | `--project <project>` | Project directory. | current directory |
 
@@ -719,6 +762,31 @@ left alone, for an operator to request a stuck process's dump.
 `--log-format json`, which emits NDJSON: one JSON object per run event on stdout, instead of the
 human-readable renderer. Both formats describe the same underlying event stream; the contract
 for each event's shape is in [Run events](/reference/events/).
+
+### JSON output
+
+`pz validate`, `pz compile`, `pz plan`, `pz ls`, `pz connectors`, `pz state show` and `pz explain`
+accept `--json` (pz 0.25.0). Stdout is then exactly one line, the
+[MCP result envelope](/reference/mcp-contract/#the-envelope), so a script or an agent with only a
+shell reads what an MCP client would:
+
+```console
+$ pz validate --json
+{"ok":true,"result":{"pipelines":3,"connections_checked":0,"undeclared_datasets":[]},"notices":[],"warnings":[]}
+$ pz validate --json
+{"ok":false,"errors":[{"code":"PZ0341","message":"...","file":"pipelines/stg_orders.sql","line":12,"next_step":"..."}]}
+```
+
+- `ok` says whether the verb succeeded, `errors[]` carries the same entries as the MCP tools, and
+  `result` has the same shape as the matching tool: `pz_validate`, `pz_compile`, `pz_plan` and
+  `pz_state` for the verbs of those names, and the shapes given under [`pz ls`](#pz-ls),
+  [`pz connectors`](#pz-connectors) and [`pz explain`](#pz-explain) for the others.
+- The notices and warnings that text mode prints ride inside the envelope as `notices[]` and
+  `warnings[]`, so nothing goes to stdout but the one line.
+- Exit codes and side effects do not change: `0`, `1`, `2` and `3` mean what they do in text mode,
+  and `pz compile` still writes `.pz/target` and `pz plan` still writes `plan.json`.
+- The CLI trusts paths as it always has: `--json` does not apply the MCP server's path guard
+  (`PZ0606`), and its hints are the CLI's own.
 
 Console output during a run is a live tree on a TTY, showing per-node status, rows moved,
 throughput, and elapsed time, and plain sequential lines when stdout is piped or redirected. The
