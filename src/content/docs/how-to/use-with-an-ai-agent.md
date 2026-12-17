@@ -9,7 +9,7 @@ sidebar:
 client, such as Claude Code, VS Code, GitHub Copilot CLI, or opencode, as a set of typed tools:
 introspect the project, run `pz validate`/`pz compile`/`pz plan` as a fix loop, author
 `connections.yml`/`pipelines/*.sql` with self-verifying edits, and, only if you opt in, actually
-run the project. pz never calls an LLM itself; the agent lives entirely on the other side of the
+run the project or read rows of its data. pz never calls an LLM itself; the agent lives entirely on the other side of the
 protocol. Read this guide to connect a client. The full envelope and tool table live in the
 [MCP contract reference](/reference/mcp-contract/).
 
@@ -55,8 +55,31 @@ protocol. Read this guide to connect a client. The full envelope and tool table 
    node-by-node summary; its events do not stream to the client as progress notifications in this
    version. Watch a long run live with the CLI's own output or the NDJSON event stream instead.
 
+   A failed node in that summary carries the error's `code` and `message`, and from pz 0.25.0 a
+   `class` and a `fingerprint` as well, so an agent can tell a rate-limited connector from a DuckDB
+   binder error, and group the same failure across runs, without parsing the message. See
+   [Run events](/reference/events/) for the class vocabulary.
+
+   **Decide whether the agent may see your data.** `--allow-data` (pz 0.25.0) is a separate flag,
+   because it opens a different door. A run moves data between your systems and never puts a row in the
+   agent's context. `--allow-data` registers `pz_preview`, a small sample of a node's rows from a
+   finished run or computed fresh, and `pz_staging_query`, one read-only `SELECT` over a run's staged
+   tables. Those rows go into the agent's context and from there to its model provider. Keep the two
+   flags apart when you want an agent that edits and even runs a project but never reads it:
+
+   ```bash
+   pz mcp --allow-data                          # the agent can read rows, not run
+   pz mcp --allow-run --allow-data              # both
+   pz mcp init claude-code --allow-data         # baked into the generated client config
+   ```
+
+   `pz_preview` masks a column marked `redact: true` as `"•••"`. `pz_staging_query` cannot, because a
+   query can rename and join columns, so it refuses any run in which a node has a redacted column
+   (`PZ0612`) and the error names the nodes: the agent reads those through `pz_preview`. Mark the
+   sensitive columns `redact: true` before you pass `--allow-data`.
+
 3. **If your client isn't one of the four**, wire it up by hand. Every client needs the same two
-   things: a command to launch (`pz mcp`, optionally with `--allow-run`) and a working directory
+   things: a command to launch (`pz mcp`, optionally with `--allow-run` and `--allow-data`) and a working directory
    at the project root.
 
    | Client | Config file | Top-level key |
@@ -67,8 +90,20 @@ protocol. Read this guide to connect a client. The full envelope and tool table 
    | `opencode` | `<project>/opencode.json` | `mcp.pz` |
 
    For a generic client: `command: pz`, `args: [mcp]` (add `--allow-run` if the client supports
-   execution tools), and `cwd` set to the project root. A client that can't set `cwd` can pass the
+   execution tools, `--allow-data` for the data tools), and `cwd` set to the project root. A client that can't set `cwd` can pass the
    directory explicitly instead: `args: [mcp, --project, /path/to/project]`.
+
+## Looking up an error code
+
+When a tool returns an error code the agent does not know, `pz_explain` answers it offline: pass
+`code` (`PZ0214`, `pz0214` or `0214`) for the code's name, area, what raises it and how to fix it,
+or no `code` for the whole catalog. It needs neither a project nor the network, and it is always
+registered, so it works even when the docs site cannot be reached. From a shell the same lookup is
+`pz explain PZ0214`. An unknown code is `PZ0613`.
+
+An agent with only a shell can also use `--json` on `pz validate`, `pz compile`, `pz plan`,
+`pz ls`, `pz connectors` and `pz state show` (pz 0.25.0). Each prints one line, the same envelope the
+matching MCP tool returns. See [JSON output](/reference/cli/#json-output).
 
 ## Verify
 
@@ -117,6 +152,7 @@ isn't drivable through an agent.
 | `PZ0601` from a mutation tool | The proposed connection config carries a credential-shaped value that isn't a `${VAR}` reference. Move it into the environment and reference it with `${VAR}` instead. |
 | `PZ0103` after exporting a new secret | The running server never saw it. Set the variable where the client launches `pz mcp` from, then restart the server. |
 | `PZ0604` on a run tool | Another run already holds the project's run lock, from the CLI or another MCP call. Wait for it to finish. |
+| `PZ0612` from `pz_staging_query` | The run has a node with a `redact: true` column, or no preview index (it was written by an older pz). Read those nodes with `pz_preview`, which masks the column. |
 | `PZ0606` from a mutation tool | A `localfiles` path resolves outside the project directory. Point it back inside the project, or make the edit from the CLI instead. |
 
 ## Related
@@ -124,4 +160,5 @@ isn't drivable through an agent.
 - [MCP contract reference](/reference/mcp-contract/): the full result envelope, every tool's inputs and results, and the PZ06xx error codes.
 - [Secure connection config](/how-to/secure-connection-config/): getting a secret into the environment the MCP server reads.
 - [CLI reference](/reference/cli/#pz-mcp): every `pz mcp` and `pz mcp init` flag.
+- [Error codes](/reference/error-codes/): the registry `pz_explain` reads.
 - [Author a connector](/how-to/author-a-connector/): what an agent using the authoring tools is ultimately editing.

@@ -14,14 +14,17 @@ actually runs, and the conventions worth stating up front. Users can skip it.
 ```text
 pz/
 ├── Pz.slnx                            # solution file (not .sln)
-├── src/                                # 13 projects
+├── src/                                # 16 projects
 │   ├── Pz.Cli/                         # dotnet tool; verbs, console renderers
+│   ├── Pz.Host/                        # composition root the CLI and MCP share; NuGet package
+│   ├── Pz.Contracts/                   # wire shapes, readers, JSON Schemas; NuGet package
 │   ├── Pz.Core/                        # project model, compiler, DAG, validation
 │   ├── Pz.Engine/                      # dispatcher, node executors, retries, artifacts
 │   ├── Pz.DuckDb/                      # C-API interop: arrow ingest/export, queries
 │   ├── Pz.PackageManagement/           # NuGet resolve, lock file, out-of-process connector host (PCP)
 │   ├── Pz.Connectors.Abstractions/     # THE contract; references Apache.Arrow only
 │   ├── Pz.Connectors.Protocol/         # generated gRPC/protobuf code for the PCP wire format
+│   ├── Pz.Connectors.Sdk/              # C# out-of-process connector SDK (PCP)
 │   ├── Pz.Connectors.TestKit/          # acceptance suite for connector authors
 │   ├── Pz.Connectors.Toolkit/          # shared mechanism for builtin connectors; not part of the ABI
 │   ├── Pz.Diagnostics/                 # events, ActivitySource, meters, renderer glue
@@ -35,7 +38,7 @@ pz/
 │                                        #   (BenchmarkDotNet); Pz.TestSupport holds shared utilities
 ├── rust/                               # pz-connector: Rust SDK for out-of-process sink connectors
 ├── templates/                          # `pz init`'s five built-in starting points; real,
-│                                        #   in-place-runnable projects, embedded into Pz.Cli
+│                                        #   in-place-runnable projects, embedded into Pz.Host
 │                                        #   and bound to TemplateCatalog by set-equality tests
 ├── samples/                            # golden-file projects; double as docs
 └── scripts/                            # build, packaging, and verification scripts

@@ -63,7 +63,9 @@ Layering is strictly downward: a project may only reference the ones below it in
 
 | Project | Responsibility |
 |---|---|
-| `Pz.Cli` | Verbs, argument parsing, console rendering, exit codes. Thin; real work is delegated down. |
+| `Pz.Cli` | Verbs, argument parsing, console rendering, exit codes. Thin: each verb calls `Pz.Host` and prints what it returns. |
+| `Pz.Mcp` | The `pz mcp` server: typed tools for introspection, verification, authoring, and docs. Its tools call `Pz.Host` too. Run-triggering tools require `--allow-run`, and the tools that return rows require `--allow-data`. |
+| `Pz.Host` | The composition root the CLI and the MCP server share: open, compile, validate, plan, run, retry, test, preview, staging query, analyze. Returns results and never writes to the console. Published as a NuGet package; its API is experimental (`PZHOST001`). |
 | `Pz.Core` | Project model, YAML/SQL parsing, Scriban template rendering, DAG compilation, validation. |
 | `Pz.Engine` | Dispatcher, node executors, retries, run artifacts, watermark and sync-state stores. |
 | `Pz.DuckDb` | Thin interop layer over the DuckDB C API: Arrow ingest/export, query, `EXPLAIN`. |
@@ -73,9 +75,9 @@ Layering is strictly downward: a project may only reference the ones below it in
 | `Pz.Connectors.TestKit` | The acceptance and contract test suite every connector, builtin or external, runs against. |
 | `Pz.Connectors.Toolkit` | Shared connector mechanism (format codecs, HTTP paging, auth, `{{ binding }}` expansion, transient-error classification) for **builtin** connectors. An ordinary transitive dependency, not part of the ABI. |
 | `Pz.Diagnostics` | One typed event stream; console and NDJSON renderers, plus OpenTelemetry plumbing, are views over it. |
-| `Pz.Mcp` | The `pz mcp` server: typed tools for introspection, verification, authoring, and docs. Run-triggering tools require `--allow-run`. |
 | `Pz.State.Http` | A pluggable state backend: keyed watermark/sync-state storage over a server's run-scoped HTTP endpoints. |
 | `Pz.State.SqlServer` | A pluggable state backend over SQL Server, with schema creation, migration, and batched run-artifact persistence. |
+| `Pz.Contracts` | The wire shapes other programs read (`run_results.json`, the manifest, run events, MCP envelopes, diagnostics), with byte-stable writers, readers and JSON Schemas. No dependencies, so it sits at the bottom. Published as a NuGet package. |
 | `connectors/` | The fifteen first-party connectors: LocalFiles, Postgres, S3, SqlServer, AzureBlob, Gcs, Http, MySql, Sqlite, Sftp, DuckDb, DuckLake, Quack, MotherDuck, Iceberg. |
 
 The **Abstractions assembly is the contract of the whole ecosystem**. It changes under a
