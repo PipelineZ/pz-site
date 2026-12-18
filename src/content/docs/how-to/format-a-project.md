@@ -5,7 +5,7 @@ sidebar:
   order: 26
 ---
 
-This guide shows you how to format a project with `pz fmt`. It puts `connections.yml` and the pipeline
+This guide shows you how to format a project with `pz fmt` (pz 0.26.0). It puts `connections.yml` and the pipeline
 sidecars into one key order and moves constant options out of `source()`/`sink()` calls into
 `connections.yml`. It edits the files as text, so comments, quoting, blank lines and line endings (CRLF,
 byte-order mark, no final newline) are kept.

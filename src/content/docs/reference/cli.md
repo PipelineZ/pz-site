@@ -26,6 +26,7 @@ you need an exact flag or default. For the narrative version of how a run procee
 | `pz staging query` | Run one read-only SELECT against a finished run's staging. |
 | `pz connectors` | List every registered connector and its capabilities. |
 | `pz explain` | Explain an error code offline: what raises it and how to fix it. |
+| `pz docs` | Write a markdown catalog of the project from its descriptions, owners and lineage, or check documentation coverage. |
 | `pz profile` | Show a node's data profile as a run recorded it, with its change against earlier runs. |
 | `pz lineage` | Show which columns a node's or a column's values are computed from, and what depends on them. |
 | `pz fmt` | Put `connections.yml` and pipeline sidecars into the house key order and move constant `source()`/`sink()` options into `connections.yml`. |
@@ -175,7 +176,7 @@ $ pz run orders_enriched --full-refresh
 | `--slice <n>` | With `--sandbox`: the most rows each source read lands, 1 to 100000. A value outside that range is `PZ0550`. Without `--sandbox` it is a usage error (exit `2`). | `100` |
 | `--compare` | With `--sandbox`: read each real sink's row count through its own connector (read only) and report it next to the sandbox's. Without `--sandbox` it is a usage error (exit `2`). | off |
 
-A sandbox run is described in [Try a change safely with a sandbox run](/how-to/try-a-change-in-a-sandbox/).
+A sandbox run (pz 0.26.0) is described in [Try a change safely with a sandbox run](/how-to/try-a-change-in-a-sandbox/).
 It keeps its own run directory, so `pz runs`, `pz retry` and `pz clean` (without `--sandbox`) never see it.
 After the run summary it prints the change report as four blocks (Effects, Schema, Data, Plan) and writes
 `change_report.json` next to the run's `run_results.json`. With `--log-format json` the report is one more
@@ -483,6 +484,30 @@ With `--json`, `result` is `{"code","name","area","description"}` for one code a
 
 See also: [Error codes](/reference/error-codes/), [MCP contract](/reference/mcp-contract/).
 
+## pz docs
+
+Write a markdown catalog of the project: an index, one page per node and per connection, and a lineage
+diagram, built from the descriptions, owners and column notes the project declares. The catalog comes
+from the analysed project (no connectors, no network) and is byte-stable: no timestamps, so a committed
+catalog changes only when the project does. New in pz 0.26.0.
+
+```console
+$ pz docs
+$ pz docs --out docs/catalog --runs
+$ pz docs --check-coverage --min 80
+```
+
+| Option | Meaning | Default |
+|---|---|---|
+| `--project <project>` | Project directory. | current directory |
+| `--out <dir>` | Output directory. | `.pz/docs` under the project |
+| `--runs` | Add the latest run's status and row count to each node page. | off |
+| `--check-coverage` | Write nothing; report documentation coverage and exit `2` (`PZ0152`) when under `--min`. | off |
+| `--min <percent>` | With `--check-coverage`: the percentage of nodes, and of their known columns, that must have a description. | `100` |
+
+Text the project did not write reads `_undocumented_`. See
+[Document a project and generate a catalog](/how-to/document-a-project/).
+
 ## pz profile
 
 Show a node's data profile as a finished run recorded it: the row count and each column's null
@@ -507,11 +532,11 @@ $ pz profile 20261201T081500Z-3f9a stg_orders --recompute --json
 | `--json` | Print one JSON object instead of a table. | off |
 
 A run, node, recorded profile or column that does not exist is `PZ0370` (exit `2`). A `--history`
-outside 0 to 50 is a usage error. See [Profile the data a node lands](/how-to/profile-the-data-a-node-lands/).
+outside 0 to 50 is a usage error. `pz profile` is new in pz 0.26.0. See [Profile the data a node lands](/how-to/profile-the-data-a-node-lands/).
 
 ## pz lineage
 
-Show column-level lineage: which upstream columns a node's (or one column's) values are computed
+Show column-level lineage (pz 0.26.0): which upstream columns a node's (or one column's) values are computed
 from, and which downstream columns depend on them. Read-only: it compiles the project and reads the
 pipelines' SQL through DuckDB's own parser, with no run, no connector I/O and nothing written.
 
@@ -556,7 +581,7 @@ See also: [Trace a column with lineage](/how-to/trace-a-column-with-lineage/).
 
 ## pz fmt
 
-Put `connections.yml` and the pipeline sidecars into one house form, and move the constant options of
+New in pz 0.26.0. Put `connections.yml` and the pipeline sidecars into one house form, and move the constant options of
 `source()`/`sink()` calls into `entities: <e>: read:`/`write:` in `connections.yml`. It plans plain text
 edits over the original files rather than re-emitting YAML, so comments, quoting, blank lines and line
 endings are kept. Without `--check` it writes in place.
@@ -587,7 +612,7 @@ See also: [Format a project](/how-to/format-a-project/).
 
 ## pz lsp
 
-Serve a Language Server (LSP 3.17) over stdio for the project the edited file belongs to (the nearest
+New in pz 0.26.0. Serve a Language Server (LSP 3.17) over stdio for the project the edited file belongs to (the nearest
 `project.yml` upward). Stdout carries only protocol frames.
 
 ```console
@@ -903,7 +928,7 @@ for each event's shape is in [Run events](/reference/events/).
 ### JSON output
 
 `pz validate`, `pz compile`, `pz plan`, `pz ls`, `pz connectors`, `pz state show` and `pz explain`
-accept `--json` (pz 0.25.0); `pz lineage` and `pz fmt` accept it too. Stdout is then exactly one line, the
+accept `--json` (pz 0.25.0); `pz lineage` and `pz fmt` (pz 0.26.0) accept it too. Stdout is then exactly one line, the
 [MCP result envelope](/reference/mcp-contract/#the-envelope), so a script or an agent with only a
 shell reads what an MCP client would:
 

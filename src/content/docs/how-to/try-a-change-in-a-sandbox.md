@@ -5,7 +5,7 @@ sidebar:
   order: 23
 ---
 
-This guide shows you how to run a flow after a change without changing anything real. A sandbox run
+This guide shows you how to run a flow after a change without changing anything real (pz 0.26.0). A sandbox run
 executes the pipelines and checks you selected, reads every source for real but only up to a row cap,
 writes every sink to a DuckDB file under `.pz/sandbox/` instead of its target, and ends with a change
 report: what a real run would write, which watermarks it would advance, how the sink schemas differ from

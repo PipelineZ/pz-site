@@ -5,7 +5,7 @@ sidebar:
   order: 28
 ---
 
-This guide shows you how to record a profile of the table a node lands, and read it back. A profile
+This guide shows you how to record a profile of the table a node lands, and read it back (pz 0.26.0). A profile
 is a run fact: the row count and each column's null count, and optionally more statistics, computed from
 the node's staged table after it lands. It is off unless you opt in. With no opt-in, a run does no extra
 scan and its `run_results.json` and event stream are unchanged.

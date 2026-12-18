@@ -5,7 +5,7 @@ sidebar:
   order: 27
 ---
 
-This guide shows you how to apply the fix pz offers for an error. A fix is a title and a set of range
+This guide shows you how to apply the fix pz offers for an error (pz 0.26.0). A fix is a title and a set of range
 edits in project files. pz offers one only when the edit is total; otherwise the error carries none. A fix
 applies to every file it names or to none.
 

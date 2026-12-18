@@ -41,6 +41,8 @@ this level passes straight through to the connector, flat, not nested under a `c
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
+| `description` | text | none | What this place is, in plain text of at most 2000 characters, never evaluated as a template (pz 0.26.0). Documentation only: it changes no node id. A bad value is `PZ0150`. |
+| `owner` | text | none | Who to ask about it; not empty (pz 0.26.0). `PZ0150` otherwise. |
 | `connector` | string | required (`PZ0101`) | Which connector handles this connection: `localfiles`, `postgres`, `s3`, `sqlserver`, `azureblob`, `gcs`, `http`, `mysql`, `sqlite`, `duckdb`, `ducklake`, `motherduck`, `quack`, `iceberg`, `sftp`, or a restored package. |
 | `entities` | map of entity name to `{read, write}` | empty | The entities declared at this connection. See below. |
 | `max_concurrency` | integer, >= 1 | unbounded (`engine.threads` still governs) | Caps how many of this connection's nodes the dispatcher runs concurrently. |
@@ -106,6 +108,31 @@ entities:
       strategy: merge
       keys: [order_id]
 ```
+
+An entity also takes intent keys (pz 0.26.0): `description` and `owner`, with the same rules as on a
+connection, and a `columns:` list of `{ name, description, pii }` that documents its columns. An entity may
+carry intent and no `read:` or `write:`.
+
+```yaml
+raw:
+  connector: localfiles
+  description: CSV files the shop exports each night
+  owner: shop-team
+  entities:
+    orders:
+      description: One row per order
+      columns:
+        - { name: amount, description: Order value }
+      read: { path: data/orders.csv, format: csv }
+```
+
+An entry without a `type` documents a column. A `type` there is documentation too, never a contract: declare
+the contract under `read: columns:`. A list that mixes typed and untyped entries warns (`PZ0151`). A
+contract column's long form also takes `description` and `pii`:
+`email: { type: varchar, pii: true, description: The customer's email }`. A documented column the
+entity's declared contract lacks is warning `PZ0404`, naming the nearest column. Intent is excluded from every
+node id, so editing it invalidates no retry reuse and no watermark. `pii: true` hides the column from AI actors
+only (see [Redacting columns](#redacting-columns)); `redact: true` hides it from everyone.
 
 An entity name that is empty, has an empty dotted segment, or contains whitespace is
 `PZ0344`. An entity block with neither `read:` nor `write:` is `PZ0101`.
@@ -180,6 +207,12 @@ the column in the sidecar of the pipeline that reads it instead (see
 [Pipeline config](/reference/pipeline-config/#columns)). Marks do not follow a column through a
 pipeline: a column marked here shows `•••` when you preview the source, not when you preview a
 pipeline that selects it.
+
+
+**`pii: true`** (pz 0.26.0) is a second mark with a narrower reach. It hides the column from AI actors only:
+`pz_preview` shows it as `•••` and `pz_staging_query` refuses a run that has one (`PZ0612`), while a person's
+`pz preview` and `pz staging query` are unchanged. Set it in the long form (`{ type, pii, description }`), or in
+an entity's documentation `columns:` list. It covers the columns marked, not columns derived from them.
 
 ### `sync:`
 

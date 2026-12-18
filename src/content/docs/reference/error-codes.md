@@ -38,6 +38,9 @@ Raised while reading `project.yml`, `connections.yml`, and `pipelines/`, before 
 | `PZ0131` | InitTemplateUnknown | `pz init --template` names a template id that does not exist. | `pz init` |
 | `PZ0132` | InitInvocationInvalid | `pz init` was given neither a name nor `--list-templates`, or both. | `pz init` |
 | `PZ0133` | EnvRefNotInterpolatedInEntity | A `${VAR}` reference appears inside an `entities: <e>: read:`/`write:` block, which is never interpolated — the connector receives the literal text. A warning, not an error. | Loading connections.yml |
+| `PZ0150` | IntentInvalid | An intent key is malformed: a `description:` that is not plain text or is longer than 2000 characters, an empty or non-text `owner:`, a `pii:` that is not `true` or `false`, or a malformed `project.yml` `docs:` block (`title` text, `intro` a project-relative markdown file that exists). | Loading connections.yml, a pipeline sidecar or project.yml |
+| `PZ0151` | ColumnIntentMixedTyping | A warning. One `columns:` list mixes entries with a `type:` and entries without. An entry without a type documents a column; a type there is documentation too, never a contract. Declare the contract under `read: columns:`. | Loading connections.yml |
+| `PZ0152` | DocsCoverageBelowMinimum | `pz docs --check-coverage` found nodes, or columns of documented nodes, without a description under the `--min` percentage. The message names the coverage and the first undocumented items. | `pz docs --check-coverage` |
 | `PZ0134` | MaterializationInvalid | A sidecar's `materialization:` is not `table`, `view`, or `ephemeral`. | Loading `pipelines/configs/*.yml` |
 | `PZ0135` | YamlExtensionIgnored | A `*.yaml` file sits where pz only ever looks for `*.yml`, so it is never loaded. A warning, not an error. | Loading a project |
 | `PZ0136` | InvalidIdentifierName | A pipeline's file stem, or a connection name, is not a legal unquoted DuckDB identifier, or a connection name contains `__`. | Loading connections.yml, loading pipelines |
@@ -177,6 +180,7 @@ codes from the YAML author's side.
 | `PZ0401` | SqlDryCompile | A pipeline's rendered SQL fails a dry compile against DuckDB before any run starts. An unknown function gets a hint to list its DuckDB extension under `extensions:`. | `pz run`/`pz validate` pre-flight |
 | `PZ0402` | ExtensionLoadFailed | An extension listed under project.yml's `extensions:` could not be installed or loaded: a wrong name, no network, or a file DuckDB refuses. Reported for every listed extension, naming the folder to copy the file into on a machine without internet access. | `pz run`/`pz validate` pre-flight |
 | `PZ0403` | RedactedColumnNotInOutput | A pipeline sidecar's `columns:` list marks `redact: true` a column the pipeline's dry-compiled output does not have, so the mark protects nothing in `pz preview`: usually a typo or a column renamed in the SQL. Checked only for pipelines whose SQL dry-compiles. Fix the name in the sidecar's `columns:` list, or remove the entry. A warning, not an error. | `pz validate` |
+| `PZ0404` | ColumnIntentUnknownColumn | A warning. A `columns:` entry of a pipeline sidecar or an entity documents (`description:`, `pii:`) a column the pipeline's dry-compiled output or the entity's declared contract does not have, so the note describes nothing and a `pii: true` on it protects nothing. The message names the nearest column and carries a rename fix. Skipped when no schema is known for the node. | `pz validate`, `pz compile` |
 
 ## 05xx: Runtime
 

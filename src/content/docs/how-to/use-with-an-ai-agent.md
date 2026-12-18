@@ -83,6 +83,15 @@ protocol. Read this guide to connect a client. The full envelope and tool table 
    (`PZ0612`) and the error names the nodes: the agent reads those through `pz_preview`. Mark the
    sensitive columns `redact: true` before you pass `--allow-data`.
 
+   From pz 0.26.0 a column can also be marked `pii: true`, in a connection's entity, a source's `columns:`
+   contract or a pipeline sidecar. That mask is for AI actors only: `pz_preview` shows it as `•••`,
+   `pz_staging_query` refuses a run that has such a column (`PZ0612`), and `pz preview` and
+   `pz staging query` on the CLI are unchanged for a person. `redact: true` hides the column from everyone.
+   Mark every column that holds personal data, including the ones a pipeline derives from it: run-time masking
+   covers the columns marked `pii`, not columns computed from them. The analysed manifest lists such columns
+   as `inheritedPii` so you can find them, but nothing masks them at run time. See
+   [Document a project and generate a catalog](/how-to/document-a-project/).
+
    Two tools need neither flag, because they return metadata and edit only project files:
    `pz_lineage` reports which columns a node's columns are computed from
    ([Trace a column with lineage](/how-to/trace-a-column-with-lineage/)), and `pz_apply_fix`

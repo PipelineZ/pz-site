@@ -5,7 +5,7 @@ sidebar:
   order: 24
 ---
 
-This guide shows you how to answer two questions about a project without running it: where does this
+This guide shows you how to answer two questions about a project without running it (pz 0.26.0): where does this
 column come from, and what depends on it? `pz lineage` reads each pipeline's SQL through DuckDB's own
 parser and reports the column-level edges between nodes. It is read-only: no run, no connector I/O,
 nothing written.

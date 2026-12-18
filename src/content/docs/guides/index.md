@@ -41,6 +41,7 @@ Each guide solves one task and shows how to verify the result. If you are new to
 
 - [Set up your editor](/how-to/set-up-your-editor/): connect an LSP client to `pz lsp` for diagnostics, quick fixes, hover and completion.
 - [Format a project](/how-to/format-a-project/): `pz fmt` and the house key order.
+- [Document a project and generate a catalog](/how-to/document-a-project/): descriptions, owners, `pii`, and `pz docs`.
 
 ## AI agents
 

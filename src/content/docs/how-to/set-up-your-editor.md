@@ -5,7 +5,7 @@ sidebar:
   order: 25
 ---
 
-This guide shows you how to connect an editor to `pz lsp`. It is a Language Server (LSP 3.17) that talks
+This guide shows you how to connect an editor to `pz lsp` (pz 0.26.0). It is a Language Server (LSP 3.17) that talks
 over stdio, so any editor with an LSP client can use it. The server's command is `pz` with the argument
 `lsp`; there is nothing to install beyond `pz` itself.
 
