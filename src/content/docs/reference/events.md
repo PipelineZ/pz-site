@@ -24,13 +24,13 @@ be added to any event without notice; consumers must ignore fields they don't re
 
 Ordering guarantee: for any single node, events are observed as `node_started` → `node_progress`* →
 [`retry_scheduled`*] → [`lossy_integer_inference_detected`] → [`ambiguous_date_inference_detected`] → [`source_drift_detected`] → [`merge_key_duplicates_detected`] →
-`node_completed`, because the engine publishes them
+[`profile_computed`] → `node_completed`, because the engine publishes them
 from one logical flow per node onto a single-reader channel. Under `--log-sql`, each attempt's `node_sql`
 comes after `node_started` and after any `retry_scheduled` for the previous attempt, and before
 `node_completed`. Interleaving across concurrently-running
 nodes reflects real concurrency and carries no ordering guarantee relative to each other. Exactly one
 `run_started` opens the stream and exactly one `run_completed` closes the node stream; a
-`retention_swept` line may follow it as the stream's final event (see below).
+`retention_swept` line (or, for a sandbox run, a `change_report_written` line) may follow it as the stream's final event (see below).
 
 ## `run_started`
 
@@ -40,6 +40,8 @@ Fired once, before any node begins.
 |---|---|---|
 | `projectName` | string | The project's `name:` from `project.yml`. |
 | `nodeCount` | number | Size of the effective node set for this run (after `--select` expansion). A `pz retry` run may additionally emit `node_completed` events for carried-forward nodes that lie outside this set, so the count of `node_completed` events can exceed `nodeCount`. |
+| `mode` | string | Present only for a sandbox run: `sandbox`. Absent for `pz run`, `pz retry` and `pz test`. |
+| `slice` | number | Present only for a sandbox run: the most rows any source read landed. |
 
 ## `node_started`
 
@@ -425,6 +427,27 @@ or exported anywhere else.
 | `truncated` | boolean | True when `sql` was cut. |
 | `chars` | number | The full statement's length in characters. |
 
+## `profile_computed`
+
+Published once for a node that opted in to profiling (`profile:` on the node, or `profile.default` in
+`project.yml`) and succeeded: a SourceLoad, or a Pipeline materialized as a table. It comes right after the node's
+own work and before its `node_completed`. A run whose nodes did not opt in never publishes it. The event carries
+counts and timing only; the profile itself, with its per-column statistics, is the `profile` block of the node in
+`run_results.json`. A profile never fails the node: one that could not be taken is reported with `status`
+`skipped`.
+
+| Field | Type | Description |
+|---|---|---|
+| `nodeId` | string | Node id. |
+| `name` | string | Node name. |
+| `mode` | string | `basic` (row count and per-column null counts) \| `full` (adds min, max, approximate distinct count, mean, median and the most frequent values of low-cardinality columns). |
+| `status` | string | `computed` \| `skipped`. |
+| `reason` | string | Present when `status` is `skipped` (`timeout` \| `row_cap` \| `error`), or `column_cap` on a computed profile that stopped at 200 columns. |
+| `rowCount` | number | Rows in the node's table. Absent when the profile was skipped before the count. |
+| `columns` | number | How many columns the profile covers. |
+| `sampled` | boolean | Present, `true`, when the statistics were computed over a row sample (`profile.sample`). |
+| `durationMs` | number | Time the profile took, which is not part of the node's own `durationMs`. |
+
 ## `retention_swept`
 
 Emitted once at the end of a run when automatic retention (`retention:` in `project.yml`) deleted at
@@ -445,6 +468,20 @@ When `state.artifacts` resolves to a SQL Server store,
 `runsSwept` counts whole runs deleted from `pz.runs`/`run_nodes`/`run_events` instead of `staging.duckdb`
 files, and those runs contribute nothing to `bytesFreed` (a row count is not a byte count) — only stale
 `.pz/tmp` bytes do. Field meanings for the local backend are unchanged.
+
+## `change_report_written`
+
+Emitted once by a sandbox run (`pz run --sandbox`), after `run_completed`, when `change_report.json` has been
+written next to the sandbox run's `run_results.json`. A sandbox run never emits `retention_swept`. Absent for every
+other run.
+
+| Field | Type | Description |
+|---|---|---|
+| `path` | string | The report's path relative to the project directory, with forward slashes. |
+| `effects` | number | How many effects the report lists as `effects.hash_inputs`: sink writes, watermark advancements and sync advancements the real run would make. |
+| `errors` | number | Nodes of the sandbox run that failed. |
+
+The report is information, not a verdict: nothing in it changes the run's exit code.
 
 ## CDC admin stream
 

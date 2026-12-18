@@ -427,12 +427,29 @@ be attempted.
    error carries a code you do not recognise, `pz_explain` (always available, offline; `code` as
    `PZ0214`, `pz0214` or `0214`) returns its name, area, cause and fix; with no `code` it returns the
    whole catalog. On the CLI the same lookup is `pz explain <code>` and `pz explain --all --json`.
+   To see what a change would reach, `pz_lineage` (always available, metadata only) answers column-level lineage:
+   `node` is a pipeline name, or `connection.entity` for a source or sink; `column` is optional; `direction` is
+   `upstream` (the default for a node), `downstream` or `both` (the default for a column); `depth` limits the hops.
+   Each edge has a `class` (`direct`, `derived`, `aggregated` or `opaque`) and a `role`: `output`, or `filter`/`join`
+   for a column that only decides which rows come out. An `opaque` edge is a flagged superset with an `opaqueReason`
+   (for example `unbound_star`: declare the source's `columns:` or run once), never a guess. On the CLI it is
+   `pz lineage <node>[.<column>] [--upstream|--downstream] [--depth N] [--json]`.
 4. **Run** (only if the server was started with execution allowed) — `pz_run` to execute a named
    flow (or `all: true` for the whole project), `pz_run_results` to inspect a prior run's node
    outcomes, `pz_retry` to re-run the last failed run reusing staged data where safe. Execution
    tools are absent from the tool listing entirely when the server was not started with
    `--allow-run` — there is nothing to call, not a runtime refusal. `pz_run` also takes `select` (the
    `--select` grammar, instead of `flow_names`) and `vars` (a JSON object, the same as `--vars`).
+   **Prefer a sandbox run as the inner loop:** `pz_run` with `sandbox: true` (CLI: `pz run --sandbox`) runs
+   the flow for real against the real sources but caps every read at `slice` rows (default 100), writes every
+   sink to a DuckDB file under `.pz/sandbox/<run-id>/` instead of its target, reads cdc as a snapshot and
+   leaves watermarks, sync state and schema baselines alone. It returns a change report (`change_report.json`):
+   per sink the strategy, merge keys, real target and the rows it would write; per source the watermark
+   it would advance; the sink schemas against the last recorded schema; check results; the plan. The
+   report is information, not a verdict: only a node or check failure changes the exit code, so read the
+   report, fix, and run it again before any real run. Counts are of the slice, never of the full volume.
+   A sandbox is registered under `--allow-run` or `--allow-data`; `sandbox: false` still needs `--allow-run`;
+   sample rows (redacted) and `compare: true` (the real sinks' row counts next to the sandbox's) need `--allow-data`.
 5. **Look back** — `pz_runs` (always available; `limit`, default 20) lists prior runs, newest first:
    `run_id`, `command`, `status`, `started_at`, `finished_at`, `duration_ms`, and the node counts
    `succeeded`/`failed`/`skipped`/`reused`/`carried_forward`. Metadata only: no rows, no error messages
@@ -449,10 +466,28 @@ be attempted.
    `pz_preview` for them, or drop `redact: true` if the column is not sensitive. (`pz staging query` on the
    CLI is unchanged.)
 
+   `pz_profile` (`node`, `run_id`, `column`, `history`) returns a node's recorded data profile: row count and
+   per-column null counts, and for a node declared `profile: full` also min, max, approximate distinct count,
+   mean, median and the most frequent values of low-cardinality columns. Only nodes that opted in
+   (`profile:` on the node, or `profile: { default: basic }` in `project.yml`) have one (PZ0370 otherwise). It
+   reads `run_results.json` and runs nothing; `history` adds the node's earlier runs and the change against the
+   run before, which is how a drop in rows or a jump in nulls shows up. min, max, median and frequent values are
+   withheld for a `redact: true` column, and a run in which any profile withheld a column is answered with
+   counts only.
+
    `--allow-data` is a capability of its own, independent of `--allow-run`: these tools put rows of your
    data into the agent's context and so into its model provider, and an operator may want an agent that
-   authors (even runs) without ever seeing the data. Without the flag the two tools are absent from the
+   authors (even runs) without ever seeing the data. Without the flag the three tools are absent from the
    tool listing, not refused; `pz mcp init --allow-data` bakes the flag into the generated client entries.
 
 Every tool's error response carries a `code` (`PZ####`), a `message`, and a `next_step` — trust
 that over any generic advice above when they disagree.
+
+An error (or warning) may also carry `location` (the `file` and a `range` with 1-based `line`/`col`, UTF-16
+columns, end exclusive), `related` places, `params`, a `fingerprint` and `fixes[]`: each fix has a `title` and
+`edits[]` of `{file, range, newText}` (a fix that creates a file has an edit with no `range`). A fix is offered
+only when its edits are total. To apply one, call `pz_apply_fix` with the diagnostic's `fingerprint` (or its
+`code`, `file` and `line`) and a `fix_index` (default 0): the project is checked again, all edits are applied to
+every file or none, and a diagnostic the files no longer produce is refused (PZ0614). Read the title before you
+apply it: "Accept at-least-once delivery" records a delivery decision, so pick it only when duplicates are acceptable.
+`pz validate --show-fixes` and `pz compile --show-fixes` list the titles in the console; the edits are in `--json`.
