@@ -87,6 +87,26 @@ is a backstop, never a diagnosis: a `PZ0609` in the wild means a `pz` handler is
 typed catch, and the message names which. Callers should treat it as a bug report to file,
 not an argument to fix.
 
+### Structured content and output schemas
+
+From pz 0.27.0 every `tools/call` result carries the envelope twice: as the text block it always had, and as
+`structuredContent`, the same JSON parsed. The two are the same bytes, so a client that ignores `structuredContent`
+sees exactly what it saw before, and one that reads typed results needs no second parse. A call the SDK itself
+fails (an invalid-params error, for example) has no envelope and so no `structuredContent`.
+
+`tools/list` advertises an `outputSchema` for every tool. It is the published `envelope` JSON Schema
+(`https://pipelinez.dev/schemas/envelope/v1.json`) with the tool's `result` narrowed where the result has stable keys:
+
+| Tool | Narrowed `result` |
+|---|---|
+| `pz_lineage` | The whole published `lineage` schema. |
+| `pz_compile` | `nodes[]` of `{id, name, kind}`, with `notices[]` and `warnings[]`. |
+| `pz_plan` | `nodes[]` of `{node, strategy, reason}`, `memory_budget_bytes`, and `effects_hash` and `effects[]` when present. |
+| `pz_validate` | `pipelines`, `connections_checked` and `undeclared_datasets[]`, all required. |
+
+Every other tool's `result` stays a plain object in its schema. Narrowing a tool later only adds constraints a
+client can rely on; it never removes a key this contract already promises.
+
 ## Tool table
 
 Every tool is prefixed `pz_`. "Gated" tools exist in the listing **only** when the
@@ -254,6 +274,7 @@ are the project's existing codes (`PZ01xx`–`PZ05xx`), unchanged.
 | `PZ0613` | `pz explain` or `pz_explain` was given a string that is not a known error code, or `pz explain` was given neither a code nor `--all`. The message echoes the input and the `next_step` names the nearest code when one is a single edit away; `pz explain --all` lists every code. |
 | `PZ0614` | `pz_apply_fix` could not apply a fix: no diagnostic matches what the caller named (or several do), the fix index is out of range, an edit lies outside the project directory, or the files no longer hold what the diagnostic saw (an edit's range is outside the text, two edits overlap, a file to create exists, a file changed while the fix was being applied). Nothing is written. Run `pz_validate` again and apply the fix of the diagnostic it reports now. |
 | `PZ0615` | `pz fmt` refused to write (not an MCP tool, listed here with the other 06xx codes): the formatted project would not compile to the same manifest, formatting did not reach a fixed point, or a path was not a file or directory inside the project. |
+| `PZ0616`–`PZ0617` | `pz serve` (pz 0.27.0), not an MCP tool: a refusal to listen on a non-loopback address without a token, and a request refused for its token, `Origin` or `Host`. |
 | `PZ0620`–`PZ0629` | `policy.yml` and the plan gate (pz 0.27.0): a malformed policy, a refused run scope, connection or environment, an approval that is required, missing, not recorded or for different effects, a spent write budget, a hidden column, `pz approve` run as an agent, and a location inside `.pz`. Each is described in the [error codes](/reference/error-codes/#062x-policy-and-approvals). |
 | `PZ0630`–`PZ0632` | `pz_lineage` (and `pz lineage`): an unknown node, an unknown column, or arguments that cannot be combined or read (an unknown `direction`, a negative `depth`, or both directions on the CLI). |
 

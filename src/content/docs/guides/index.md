@@ -36,6 +36,7 @@ Each guide solves one task and shows how to verify the result. If you are new to
 - [Profile the data a node lands](/how-to/profile-the-data-a-node-lands/): row counts, null counts and column statistics per run, and how they change.
 - [Trace a column with lineage](/how-to/trace-a-column-with-lineage/): where a column comes from and what depends on it.
 - [Apply a fix from a diagnostic](/how-to/apply-a-fix-from-a-diagnostic/): `--show-fixes`, editor quick fixes and `pz_apply_fix`.
+- [Keep a project warm for an agent](/how-to/keep-a-project-warm-for-an-agent/): `pz serve` over stdio or HTTP, bearer token, and what it caches.
 - [Require approval before a run writes](/how-to/require-approval-before-a-run-writes/): `policy.yml`, the effects hash from `pz plan`, `pz approve` and `--approved-plan`.
 
 ## Authoring

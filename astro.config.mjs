@@ -163,7 +163,7 @@ export default defineConfig({
 							label: 'Authoring',
 							items: ['how-to/set-up-your-editor', 'how-to/format-a-project', 'how-to/document-a-project'],
 						},
-						{ label: 'AI agents', items: ['how-to/use-with-an-ai-agent'] },
+						{ label: 'AI agents', items: ['how-to/use-with-an-ai-agent', 'how-to/keep-a-project-warm-for-an-agent'] },
 						{ label: 'Extend', items: ['how-to/use-a-duckdb-extension', 'how-to/author-a-connector'] },
 					],
 				},

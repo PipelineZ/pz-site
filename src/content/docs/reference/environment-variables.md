@@ -23,6 +23,7 @@ This page lists every environment variable the `pz` command reads. Variables you
 | `TRACEPARENT` | unset | A W3C trace context. With telemetry on, `pz run`, `pz test` and `pz retry` start their `run` span as its child, joining the caller's trace. An unsampled parent (flags `00`) means no spans are exported for the run; metrics still are. Invalid values are ignored with a note. |
 | `TRACESTATE` | unset | Vendor trace state carried with `TRACEPARENT`. Ignored without it. |
 | `PZ_DOCS_URL` | `https://pipelinez.dev` | Base URL the `pz mcp` server reads `llms.txt`/`llms-full.txt` from. Also accepts a `file://` directory holding the same two files, for air-gapped mirrors; each fetch is capped at 25MB (`PZ0610`). |
+| `PZ_SERVE_TOKEN` | unset | The bearer token `pz serve --http` requires on every request (pz 0.27.0). Required for a `--listen` host that is not loopback (`PZ0616`). `--token-file` is the alternative. |
 | `PZ_ENV` | `default` | The `policy.yml` environment whose rules apply (pz 0.27.0). The `--env` flag wins. An unlisted name falls back to `default` with a notice, or is `PZ0622` under `strict_env: true`. Also read by `pz mcp`. |
 | `PZ_ACTOR` | `human` | `agent` makes the CLI act as the agent actor for `policy.yml` (pz 0.27.0); any other value is `human`. The `--actor` flag wins. Advisory: whoever holds the shell can change it. `pz mcp` is always the agent. |
 | `CI` | unset | When set to any value, pz renders plain non-interactive output. Redirected output has the same effect. |

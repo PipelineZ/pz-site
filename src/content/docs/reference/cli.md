@@ -32,6 +32,8 @@ you need an exact flag or default. For the narrative version of how a run procee
 | `pz lineage` | Show which columns a node's or a column's values are computed from, and what depends on them. |
 | `pz fmt` | Put `connections.yml` and pipeline sidecars into the house key order and move constant `source()`/`sink()` options into `connections.yml`. |
 | `pz lsp` | Serve diagnostics, quick fixes, hover and completion to an editor over the Language Server Protocol. |
+| `pz serve` | Serve the project's MCP tools as a long-lived server over stdio or streamable HTTP, with a warm project session (pz 0.27.0). |
+| `pz metadata` | Write a finished run's `metadata.json`: schemas, profiles, lineage and diagnostics, no data (pz 0.27.0). |
 | `pz restore` | Resolve and download declared non-builtin connector packages. |
 | `pz connector test` | Run protocol conformance checks against an out-of-process connector. |
 | `pz cdc status` | Report change-capture health for every CDC entity. |
@@ -663,6 +665,83 @@ approved sha256:6851ece11a0c03f7b50fc4ffd7e6ca22d59bfd571a629f8723122589ab492d2f
 | `--expires <duration>` | How long the approval lasts, such as `30m`, `12h` or `7d`. Zero or negative is `PZ0628`. | `24h` |
 | `--list` | Print every recorded approval, oldest first, as `hash  active\|expired  expires <time>  <approver>  <note>`. | off |
 | `--revoke <hash>` | Delete the approval recorded for this hash. | none |
+
+## pz metadata
+
+Write the `metadata.json` of a finished run (pz 0.27.0): what a run leaves behind that outlives its staged data, with
+no cell of data in it. Per node: the output schema, the profile the run recorded, the column lineage, and the
+declared description and owner; then the project's analysis diagnostics and, for a sandbox run, its change report.
+It is built from the run's `run_results.json` and an analysis with schemas bound, so it runs no pipeline, opens no
+connector and needs no secret. The shape is the `run_metadata` JSON Schema published with `Pz.Contracts`
+(`https://pipelinez.dev/schemas/run_metadata/v1.json`), `schemaVersion: 1`, byte-stable. No object in it has a
+`sample`, `rows` or `values` member, so a copy can be stored or uploaded without moving data.
+
+```console
+$ pz metadata --out metadata.json
+wrote metadata.json
+$ pz metadata | head -c 330
+{"schemaVersion":1,"runId":"<run-id>","project":"pz_new_project","status":"success","startedAt":"2026-12-18T15:08:20.306Z","finishedAt":"2026-12-18T15:08:20.627Z","nodes":[{"id":"018dfc546500c9bd","name":"src_raw__customers","kind":"source_load","status":"success","outputSchema":[{"name":"id","type":"BIGINT"},{"name":"email","type":"VARCHAR"}]},
+```
+
+A pipeline node in the same document, after `pz run --all` on the `sample` template (formatted here):
+
+```json
+{"id": "e57c0c96391041ac", "name": "order_totals", "kind": "pipeline", "status": "success",
+ "outputSchema": [{"name": "customer_id", "type": "BIGINT"}, {"name": "total", "type": "DOUBLE"}],
+ "lineage": {"columns": [
+   {"name": "customer_id", "ordinal": 0, "class": "direct",
+    "inputs": [{"node": "ce9efedc6c603257", "relation": "stg_orders", "column": "customer_id"}]},
+   {"name": "total", "ordinal": 1, "class": "aggregated",
+    "inputs": [{"node": "ce9efedc6c603257", "relation": "stg_orders", "column": "amount"}]}],
+  "filterOnly": [], "joinKeys": []}}
+```
+
+Optional members are present only when there is something to say: `description` and `owner` when declared,
+`profile` when the node opted in to [profiling](/how-to/profile-the-data-a-node-lands/), `changeReport` for a sandbox
+run, and a column's `pii` and `inheritedPii` marks.
+
+| Option | Meaning | Default |
+|---|---|---|
+| `--project <project>` | Project directory. | current directory |
+| `--run <id>` | The run to describe, a sandbox run included. | the latest run |
+| `--out <file>` | Write the document to this file and print `wrote <file>` on stderr. | stdout |
+
+## pz serve
+
+Serve the project's MCP tools as a long-lived server (pz 0.27.0). It offers exactly the tools of [`pz mcp`](#pz-mcp)
+under the same gates (`--allow-run`, `--allow-data` and `policy.yml`), over stdio or streamable HTTP, and keeps the
+opened project and its compiled DAG warm between calls. `pz mcp` is unchanged: it stays the short-lived stdio verb
+a client spawns. Use `pz serve` for a daemon you start and an agent reaches. See
+[Keep a project warm for an agent](/how-to/keep-a-project-warm-for-an-agent/).
+
+```console
+$ pz serve --http --project .
+pz serve: listening on http://127.0.0.1:7433/mcp
+```
+
+| Option | Meaning | Default |
+|---|---|---|
+| `--project <project>` | Project directory. | current directory |
+| `--allow-run` | Also expose `pz_run`/`pz_retry`/`pz_run_results`, letting a connected agent move real data. | off |
+| `--allow-data` | Also expose `pz_preview`/`pz_staging_query`/`pz_profile`, letting a connected agent read rows. | off |
+| `--stdio` | Serve over stdio. Stdout then carries only protocol frames. | the default when stdin is redirected |
+| `--http` | Serve streamable HTTP at `/mcp`. | the default when stdin is a terminal |
+| `--listen <host:port>` | HTTP listen address. A host that is not loopback needs a bearer token or the server refuses to start (`PZ0616`). | `127.0.0.1:7433` |
+| `--token-file <path>` | Read the bearer token from this file (trimmed) instead of `PZ_SERVE_TOKEN`. | none |
+| `--allow-origin <origin>` | Also accept this `Origin` (`scheme://host[:port]`). Repeatable. Loopback pages are accepted on a loopback listener. | none |
+
+The policy actor is the global `--actor` or `PZ_ACTOR`, and for `pz serve` it is `agent` unless you say `human`.
+With a bearer token set, every request must carry `Authorization: Bearer <token>`; a missing or wrong token, an
+`Origin` that is not allowed, or on a loopback listener a `Host` that is not a loopback name, is refused with
+`PZ0617` before any tool runs. pz has no TLS: put a reverse proxy in front for anything beyond loopback.
+
+```console
+$ pz serve --http --listen 0.0.0.0:7433
+error PZ0616: refusing to listen on '0.0.0.0': it is not a loopback address and no bearer token is set
+  set PZ_SERVE_TOKEN (or pass --token-file) so every request must carry it, or listen on 127.0.0.1
+```
+
+Exit code `2` on a refused start.
 
 ## pz restore
 
