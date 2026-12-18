@@ -18,33 +18,81 @@ byte-order mark, no final newline) are kept.
 ## Steps
 
 1. **See what would change.** `--check` writes nothing, prints the unified diff, and exits `1` when any
-   file would change:
+   file would change. On the `sample` template, whose sinks and one source carry their options in the SQL:
 
    ```console
-   $ pz fmt --check
+   $ pz fmt --check --diff --explain
+   --- a/connections.yml
+   +++ b/connections.yml
+   @@ -24,6 +24,14 @@
+              customer_id: bigint
+              amount: double
+              status: varchar
+   +    products:
+   +      read:
+   +        path: data/products.csv
+   +        format: csv
+   +        columns:
+   +          id: bigint
+   +          name: varchar
+   +          price: double
+
+    lake:
+      connector: localfiles
+   @@ -31,3 +39,16 @@
+      # `order_totals` becomes out/order_totals/. A `path:` kwarg on a sink() call overrides that for
+      # one entity; an absolute path ignores `root:` entirely.
+      root: out
+   +  entities:
+   +    order_totals:
+   +      write:
+   +        strategy: replace
+   +        format: csv
+   +    orders_curated:
+   +      write:
+   +        strategy: replace
+   +        format: parquet
+   +    product_catalog:
+   +      write:
+   +        strategy: replace
+   +        format: csv
+   --- a/pipelines/order_totals.sql
+   +++ b/pipelines/order_totals.sql
+   @@ -1,4 +1,4 @@
+   -INSERT INTO {{ sink('lake', 'order_totals', strategy: 'replace', format: 'csv') }}
+   +INSERT INTO {{ sink('lake', 'order_totals') }}
+    select customer_id, sum(amount) as total
+    from {{ ref('stg_orders') }}
+    group by customer_id
+   ...
+   moved: sink('lake', 'order_totals') in pipelines/order_totals.sql: moved strategy, format to connections.yml (lake.entities.order_totals.write)
+   moved: sink('lake', 'orders_curated') in pipelines/orders_enriched.sql: moved strategy, format to connections.yml (lake.entities.orders_curated.write)
+   moved: sink('lake', 'product_catalog') in pipelines/product_catalog.sql: moved strategy, format to connections.yml (lake.entities.product_catalog.write)
+   moved: source('raw', 'products') in pipelines/product_catalog.sql: moved path, format, columns to connections.yml (raw.entities.products.read)
+   4 file(s) would be reformatted: connections.yml, pipelines/order_totals.sql, pipelines/orders_enriched.sql, pipelines/product_catalog.sql
    ```
+
+   The command exited `1`. The `...` line stands for the diffs of the other two pipelines, which follow
+   the same pattern.
 
 2. **Format in place.**
 
    ```console
    $ pz fmt
-   formatted 2 file(s): connections.yml, pipelines/configs/stg_orders.yml
+   formatted 4 file(s): connections.yml, pipelines/order_totals.sql, pipelines/orders_enriched.sql, pipelines/product_catalog.sql
+   $ pz fmt --check
+   already formatted
+   $ pz validate
+   validation passed (4 pipelines, 2 connections checked)
    ```
 
-   Pass paths to limit it to files or directories: `pz fmt connections.yml`. With nothing to change it
-   prints `already formatted`.
+   Pass paths to limit it to files or directories: `pz fmt connections.yml`.
 
-3. **Ask why something moved or stayed.** `--explain` lists what was moved and what was left alone:
+3. **Ask why something moved or stayed.** `--explain`, as above, lists what was moved and what was left
+   alone, and why.
 
-   ```console
-   $ pz fmt --check --explain
-   ```
-
-4. **Check formatting in CI.** `pz fmt --check` exits `1` when a file would change and `0` when none would:
-
-   ```console
-   $ pz fmt --check --diff
-   ```
+4. **Check formatting in CI.** `pz fmt --check` exits `1` when a file would change and `0` when none would.
+   Add `--diff` to print the change in the CI log.
 
 ## The house form
 
@@ -82,8 +130,7 @@ of a diagnostic's fix) and `applied`. There is no MCP tool for `pz fmt`.
 
 ## Verify
 
-Run `pz fmt --check` again: it prints `already formatted` and exits `0`. Run `pz validate` to confirm the
-project still passes.
+`pz fmt --check` prints `already formatted` and exits `0`, and `pz validate` still passes.
 
 ## Related
 

@@ -18,37 +18,90 @@ nothing written.
 
 ## Steps
 
-1. **See where a node's columns come from.** Name a pipeline, or `connection.entity` for a source or sink:
+1. **See where a node's columns come from.** Name a pipeline, or `connection.entity` for a source or sink.
+   This is `pz lineage` on the `sample` template:
 
    ```console
    $ pz lineage orders_enriched
-   orders_enriched  (Pipeline)
+   orders_enriched  (pipeline)
    upstream:
-     orders_enriched.customer_id <- [direct] stg_orders.customer_id
-     orders_enriched.total <- [derived] stg_orders.amount, stg_orders.tax
-     orders_enriched.order_count <- [aggregated] stg_orders.order_id
+     orders_enriched.id <- [direct] stg_orders.id
+     orders_enriched.amount <- [direct] stg_orders.amount
+     orders_enriched.email <- [direct] raw.customers.email
+     orders_enriched <- [join] raw.customers.id, stg_orders.customer_id
+       stg_orders.id <- [direct] raw.orders.id
+       stg_orders.customer_id <- [direct] raw.orders.customer_id
+       stg_orders.amount <- [direct] raw.orders.amount
+       stg_orders.status <- [direct] raw.orders.status
    ```
 
-   Each line is an output column and the upstream columns it reads. The tag is its class:
+   Each line is an output column and the upstream columns it reads, indented one step further for each
+   hop. The tag is its class:
 
    | Class | Meaning |
    |---|---|
    | `direct` | A bare reference to one input column. |
-   | `derived` | An expression, `CASE`, function, cast or window function (`via window` for a window function). |
+   | `derived` | An expression, `CASE`, function, cast or window function. A window function prints as `derived via window`. |
    | `aggregated` | An aggregate. |
-   | `opaque` | A construct pz does not classify. The line starts with `?` and gives the reason, for example `? tree.depth <- [opaque: recursive_cte] ...`. |
+   | `opaque` | A construct pz does not classify. The line starts with `?` and gives the reason. |
 
-   An opaque column lists every column in scope as a flagged superset, never a guess. Opaque
-   constructs are recursive CTEs, `PIVOT`/`UNPIVOT`, table functions, lateral references, `COLUMNS()`,
-   lambdas, positional references, functions pz cannot look up (macros, extensions), ambiguous or
-   unresolved names, and a star over a relation whose columns are not known.
+   ```console
+   $ pz lineage order_totals
+   order_totals  (pipeline)
+   upstream:
+     order_totals.customer_id <- [direct] stg_orders.customer_id
+     order_totals.total <- [aggregated] stg_orders.amount
+       stg_orders.id <- [direct] raw.orders.id
+       ...
+   ```
 
-   Columns used only to filter, join, group or order are tagged `filter` or `join` instead of a class.
+   Columns used only to join (or, in JSON, to filter) are tagged with a role instead of a class: the
+   `[join]` line above.
+
+   **Opaque columns.** An opaque column lists every column in scope as a flagged superset, never a guess.
+   For a pipeline that calls a function DuckDB does not know:
+
+   ```console
+   $ pz lineage ranked
+   note: PZ0401: Catalog Error: Scalar Function with name my_macro does not exist!
+   ranked  (pipeline)
+   upstream:
+     ranked.id <- [direct] stg_orders.id
+     ranked.doubled <- [derived] stg_orders.amount
+     ranked.rn <- [derived via window] stg_orders.amount
+     ? ranked.flag <- [opaque: unknown_function] stg_orders.status, stg_orders.id, stg_orders.customer_id, stg_orders.amount
+       ...
+   ```
+
+   The reasons pz reports, as `opaqueReason` in JSON and after `opaque:` in the text:
+
+   | Reason | Meaning |
+   |---|---|
+   | `recursive_cte` | The column comes from a recursive CTE. |
+   | `unsupported_query_node` | The column comes from a query form pz does not read (a relation that is neither a plain select nor a recursive CTE). |
+   | `table_function` | The column comes from a table function in `FROM`. |
+   | `pivot` | The column comes from a `PIVOT`. |
+   | `unbound_natural_join` | A star over a `NATURAL JOIN`, whose columns cannot be told. |
+   | `unbound_using` | A star over a join with `USING`, whose columns cannot be told. |
+   | `set_operation_arity` | The sides of a `UNION`/`INTERSECT`/`EXCEPT` have different column counts. |
+   | `columns_expression` | A `COLUMNS()` expression. |
+   | `unresolved_relation` | A `relation.*` star whose relation is not in scope. |
+   | `star_form` | A star form pz does not handle. |
+   | `unbound_star` | A star over a relation whose column list is not known, such as a source with no `columns:` contract and no run to observe. |
+   | `positional_reference` | A positional reference such as `#1`. |
+   | `lambda_expression` | A lambda expression. |
+   | `unknown_function` | A function the catalog does not know: a macro or an extension function. |
+   | `unresolved_column` | A column name that matches nothing in scope. |
+   | `lateral_reference` | A reference to a lateral relation. |
+   | `ambiguous_column` | An unqualified name that more than one relation could own. |
 
 2. **Trace one column.** Add `.column` to the node. For a column the default is both directions:
 
    ```console
-   $ pz lineage stg_orders.amount
+   $ pz lineage orders_enriched.email --downstream
+   orders_enriched.email  (pipeline)
+   downstream:
+     orders_enriched.email -> [direct] lake.orders_curated.email
    ```
 
    `--upstream` shows only what the column is computed from, `--downstream` only what is computed from
@@ -57,7 +110,14 @@ nothing written.
 3. **Check what depends on a source column.** A source or sink is addressed as `connection.entity`:
 
    ```console
-   $ pz lineage raw.orders --downstream
+   $ pz lineage raw.customers --downstream
+   raw.customers  (source_load)
+   downstream:
+     raw.customers.email -> [direct] orders_enriched.email
+     raw.customers.id -> [join] orders_enriched
+       orders_enriched.id -> [direct] lake.orders_curated.id
+       orders_enriched.amount -> [direct] lake.orders_curated.amount
+       orders_enriched.email -> [direct] lake.orders_curated.email
    ```
 
    Run this before renaming or dropping a column to see every pipeline column that reads it.
@@ -67,8 +127,11 @@ nothing written.
    `nodes[]`. The `lineage` JSON Schema published with `Pz.Contracts` describes it.
 
    ```console
-   $ pz lineage orders_enriched.total --json
+   $ pz lineage orders_enriched.email --json
+   {"ok":true,"result":{"node":"<node-id>","name":"orders_enriched","column":"email","direction":"both","edges":[{"fromNode":"<id>","fromColumn":"email","toNode":"<node-id>","toColumn":"email","role":"output","class":"direct","depth":1},{"fromNode":"<node-id>","fromColumn":"email","toNode":"<id>","toColumn":"email","role":"output","class":"direct","depth":1}],"nodes":[{"id":"<id>","name":"raw.customers","kind":"source_load"},{"id":"<node-id>","name":"orders_enriched","kind":"pipeline"},{"id":"<id>","name":"lake.orders_curated","kind":"sink_write"}],"notices":[]}}
    ```
+
+   Node ids are shortened to placeholders here. A source is printed as `source_load` and a sink as `sink_write`.
 
 ## With an AI agent
 

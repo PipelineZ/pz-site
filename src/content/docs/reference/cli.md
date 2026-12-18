@@ -492,15 +492,15 @@ frequent values of low-cardinality columns. Only nodes that opted in with
 unless `--recompute` is given.
 
 ```console
-$ pz profile latest raw.orders
-$ pz profile latest stg_orders.total --history 5
+$ pz profile latest src_raw__orders
+$ pz profile latest stg_orders.amount --history 5
 $ pz profile 20261201T081500Z-3f9a stg_orders --recompute --json
 ```
 
 | Option | Meaning | Default |
 |---|---|---|
 | `<run>` | A run id (see `pz runs`), or `latest`. | required |
-| `<node>[.<column>]` | A source or pipeline node name, optionally narrowed to one column. | required |
+| `<node>[.<column>]` | A source or pipeline node name as the run summary prints it (a source is `src_<connection>__<entity>`), optionally narrowed to one column. | required |
 | `--project <project>` | Project directory. | current directory |
 | `--history <n>` | Also list the node's profile in this many earlier runs, 0 to 50, with the row-count change against the previous run. | `0` |
 | `--recompute` | Compute a fresh `full` profile from the run's retained `staging.duckdb`. This scans the table again, so it needs the run's staging to still exist (see `pz clean`). | off |
@@ -537,14 +537,16 @@ Each line is one edge group, indented by hop: `orders.total <- [derived] stg_ord
 The tag is the column's class, or its role. The classes are:
 
 - `direct`: a bare reference to one input column.
-- `derived`: an expression, `CASE`, function, cast or window function over input columns (a window function adds `via window`).
+- `derived`: an expression, `CASE`, function, cast or window function over input columns (a window function prints as `derived via window`).
 - `aggregated`: an aggregate.
 - `opaque`: a construct the analysis does not classify. The line starts with `?` and carries its reason. An opaque column lists every column in scope as a flagged superset; it is never a guess.
 
 Columns used only to filter, join, group or order are reported with the roles `filter` and `join`
-rather than as output columns. Opaque constructs are recursive CTEs, `PIVOT`/`UNPIVOT`, table functions,
-lateral references, `COLUMNS()`, lambdas, positional references, functions pz cannot look up (macros,
-extensions), ambiguous or unresolved names, and a star over a relation whose columns are not known.
+rather than as output columns. The opaque reasons are listed in
+[Trace a column with lineage](/how-to/trace-a-column-with-lineage/): `recursive_cte`, `table_function`, `pivot`,
+`unknown_function`, `columns_expression`, `lambda_expression`, `positional_reference`, `lateral_reference`,
+`ambiguous_column`, `unresolved_column`, `unresolved_relation`, `unbound_star`, `star_form`,
+`unbound_natural_join`, `unbound_using`, `set_operation_arity` and `unsupported_query_node`.
 A source without a `columns:` contract has no known columns until a run has observed them.
 
 An unknown node is `PZ0630`, an unknown column `PZ0631`, and `--upstream` with `--downstream`, an

@@ -20,12 +20,13 @@ applies to every file it names or to none.
 
    ```console
    $ pz validate --show-fixes
-   error PZ0214: ...
-     fix: Accept at-least-once delivery (duplicates: accept)
-     fix: Switch to strategy: merge (the declared keys are used)
+   error PZ0341: source 'raw.customers' declares read options in connections.yml AND at its source() call site. (pipelines/orders_enriched.sql) — hint: declare in one place: drop the kwargs, or drop the `read:` block
+     fix: Keep the `read:` block, drop the call's options
+     fix: Keep the call's options, drop the `read:` block
    ```
 
-   `pz compile --show-fixes` does the same. The error text is abbreviated here; each error carries its own fix titles.
+   This is the `sample` template with `format: 'csv'` added to the `source('raw', 'customers')` call, which
+   `connections.yml` already declares. `pz validate` exits `2`; `pz compile --show-fixes` does the same.
 
 2. **Apply one.** Choose where you work:
 
@@ -36,9 +37,10 @@ applies to every file it names or to none.
      `fixes[]`. The tool reloads and compiles the project for every call, applies the edits, then
      self-verifies like the other authoring tools and returns the `fix` title, the `code` and the `files` it
      changed.
-   - **By hand**: `pz validate --json` carries each fix's range edits (`fixes[].edits`, each with a `file`, a
+   - **By hand**: `pz validate --json` carries the error's `fingerprint` (here `fp1:82a82e112c8005b4`), its `location` and `related` ranges, `params`, and each fix's range edits (`fixes[].edits`, each with a `file`, a
      `range` of start and end line and column, and the `newText` that replaces it; an edit with no `range`
-     creates the file), so a script can apply them.
+     creates the file), so a script can apply them. For the first fix above, the edit is
+     `{"file":"pipelines/orders_enriched.sql","range":{"start":{"line":7,"col":34},"end":{"line":7,"col":49}},"newText":""}`.
 
 3. **Re-run** `pz validate`. The error should be gone.
 

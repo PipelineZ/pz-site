@@ -18,39 +18,64 @@ the last recorded ones, and which checks pass.
 
 ## Steps
 
-1. **Run the flow in a sandbox.** Name the flow, or pass `--select` or `--all`, exactly as for `pz run`:
+1. **Run the flow in a sandbox.** Name the flow, or pass `--select` or `--all`, exactly as for `pz run`.
+   Each source read is capped at 100 rows; `--slice` changes the cap, from 1 to 100000 (a value outside
+   that range is `PZ0550`). This runs the `sample` template with a slice of 3:
 
    ```console
-   $ pz run orders_enriched --sandbox
+   $ pz run --all --sandbox --slice 3
+   ok src_raw__orders 3 rows 19ms
+   ok src_raw__customers 3 rows 33ms
+   ok src_raw__products 3 rows 7ms
+   ok stg_orders 3 rows 8ms
+   ok product_catalog 3 rows 6ms
+   ok order_totals 2 rows 6ms
+   ok orders_enriched 3 rows 5ms
+   ok lake.product_catalog 3 rows 17ms
+   ok lake.order_totals 2 rows 14ms
+   ok check_orders_enriched_not_null_id_email 0 rows 4ms
+   ok check_orders_enriched_unique_id 0 rows 2ms
+   ok lake.orders_curated 3 rows 3ms
+   run <run-id>: 12 succeeded, 0 failed, 0 skipped (.pz/sandbox/<run-id>/run_results.json)
+   change report: .pz/sandbox/<run-id>/change_report.json
    ```
 
-   Each source read is capped at 100 rows. Use `--slice` to change the cap, from 1 to 100000:
-
-   ```console
-   $ pz run orders_enriched --sandbox --slice 1000
-   ```
-
-   A `--slice` outside that range is `PZ0550`.
-
-2. **Read the change report.** After the usual run summary, pz prints four blocks. Counts are of the
-   slice, not of the full data:
+2. **Read the change report.** After the run summary, pz prints four blocks. Counts are of the slice,
+   not of the full data:
 
    ```console
    Effects
-     sink    lake.orders_curated  merge on [order_id]  would write 100 rows (sliced)  real target: data/lake/orders_curated/
-     source  raw.orders  100 rows landed  full  watermark updated_at  2026-11-02T08:00:00 -> 2026-11-02T09:14:31 (sliced)
+     sink    lake.order_totals  replace  would write 2 rows (sliced)  real target: localfiles:lake/order_totals
+     sink    lake.orders_curated  replace  would write 3 rows (sliced)  real target: localfiles:lake/orders_curated
+     sink    lake.product_catalog  replace  would write 3 rows (sliced)  real target: localfiles:lake/product_catalog
+     source  raw.customers  3 rows landed  full
+     source  raw.orders  3 rows landed  full
+     source  raw.products  3 rows landed  full
    Schema
-     schema  lake.orders_curated  +discount_pct, ~total (decimal(10,2) -> double)
+     schema  order_totals  2 columns (no baseline: customer_id BIGINT, total DOUBLE)
+     schema  orders_curated  3 columns (no baseline: id BIGINT, amount DOUBLE, email VARCHAR)
+     schema  product_catalog  3 columns (no baseline: id BIGINT, name VARCHAR, price DOUBLE)
    Data
-     check   order_ids_unique  passed
-     sample  lake.orders_curated  20 rows of [order_id, customer_id, total, discount_pct]
+     check   check_orders_enriched_not_null_id_email  passed
+     check   check_orders_enriched_unique_id  passed
+     sample  order_totals  2 rows of [customer_id, total]
+     sample  orders_curated  3 rows of [id, amount, email]
+     sample  product_catalog  3 rows of [id, name, price]
+     note    Counts, samples and schemas describe a slice of at most 3 row(s) per source; a join or aggregation over sliced inputs can return fewer rows than a full run would.
+     note    Sources are read for real (egress, source load and API quota included); only writes and state are sandboxed.
+     note    The sandbox sink is DuckDB: a real sink's own type mapping is not applied to the columns shown.
    Plan
+     edge    lake.order_totals  real native_copy, sandbox native_copy
      edge    lake.orders_curated  real native_copy, sandbox native_copy
+     edge    lake.product_catalog  real native_copy, sandbox native_copy
+     edge    raw.customers  real native_scan, sandbox native_scan
+     edge    raw.orders  real native_scan, sandbox native_scan
+     edge    raw.products  real native_scan, sandbox native_scan
    ```
 
-   - **Effects**: for each sink, the strategy, the merge keys, the row count the slice would write and the real target it did not touch; for each source, the rows landed and the watermark move a real run would make; and any state operation that would apply.
-   - **Schema**: the sink's observed columns against the last recorded schema, as added (`+`), removed (`-`) and type-changed (`~`) columns, or the columns alone when there is no baseline yet.
-   - **Data**: check results, up to 20 sample rows per sink (a column marked `redact: true` is replaced), and notes.
+   - **Effects**: for each sink, the strategy, the merge keys when it merges, the row count the slice would write and the real target it did not touch; for each source, the rows landed, its read shape and, for an incremental source, the watermark move a real run would make; and any state operation that would apply.
+   - **Schema**: the sink's observed columns against the last recorded schema, as added (`+`), removed (`-`) and type-changed (`~`) columns, or the columns alone when there is no baseline, as above.
+   - **Data**: check results, up to 20 sample rows per sink in the JSON report (a column marked `redact: true` is replaced), and notes.
    - **Plan**: the strategy a real run would use for each edge next to the one the sandbox used, and plan warnings.
 
    The same report is written as `change_report.json` next to the run's `run_results.json`. With
@@ -58,15 +83,22 @@ the last recorded ones, and which checks pass.
    `change_report` JSON Schema published with `Pz.Contracts`.
 
 3. **Compare with the real sinks, if you want counts.** `--compare` reads each real sink's row count
-   through its own connector and adds a `compare` line with the delta to the sandbox's. It only reads. A
-   connector that cannot read the entity natively reports `unreadable`.
+   through its own connector, and shows it with the delta to the sandbox's. It only reads.
 
    ```console
-   $ pz run orders_enriched --sandbox --compare
+   $ pz run --all --sandbox --compare
    ```
 
-   Because the sandbox saw a slice, the row-count delta compares a slice with the full table. Use it to
-   see that the real sink exists and is readable, not to judge volume.
+   This adds a `compare` line per sink to the Data block. When the sink's connector can read the entity
+   it shows `real N rows, sandbox M rows, delta D`. When it cannot, the line says `unreadable` and why. On
+   the `sample` template, whose sinks are `localfiles` directories, a run after `pz run --all` printed:
+
+   ```console
+     compare order_totals  unreadable: IO Error: No files found that match the pattern ".../out/order_totals.csv"
+   ```
+
+   Because the sandbox saw a slice, a row-count delta compares a slice with the full table. Use it to see
+   that the real sink exists and is readable, not to judge volume.
 
 4. **Clean up.** Sandbox runs have their own run root, so `pz runs`, `pz retry` and a plain `pz clean`
    never see them. pz keeps the newest 5 and removes older ones when the next sandbox run starts. To remove
@@ -74,6 +106,7 @@ the last recorded ones, and which checks pass.
 
    ```console
    $ pz clean --sandbox --dry-run
+   would remove 2 sandbox run(s), freeing 7.1 MB
    $ pz clean --sandbox
    ```
 
