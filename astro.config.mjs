@@ -114,6 +114,7 @@ export default defineConfig({
 						'concepts/state',
 						'concepts/schema-contracts',
 						'concepts/connectors',
+						'concepts/policy-and-approvals',
 					],
 				},
 				{
@@ -155,6 +156,7 @@ export default defineConfig({
 								'how-to/try-a-change-in-a-sandbox',
 								'how-to/trace-a-column-with-lineage',
 								'how-to/apply-a-fix-from-a-diagnostic',
+								'how-to/require-approval-before-a-run-writes',
 							],
 						},
 						{
@@ -194,6 +196,7 @@ export default defineConfig({
 						'reference/project-yml',
 						'reference/connections-yml',
 						'reference/pipeline-config',
+						'reference/policy-yml',
 						'reference/template-functions',
 						'reference/error-codes',
 						'reference/environment-variables',

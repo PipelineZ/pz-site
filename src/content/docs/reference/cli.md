@@ -20,6 +20,7 @@ you need an exact flag or default. For the narrative version of how a run procee
 | `pz run` | Execute a flow end to end: read, transform, check, write. With `--sandbox`, change nothing real and report what a run would do. |
 | `pz test` | Run data checks and their required ancestors, without writing to sinks or changing state. |
 | `pz retry` | Re-run the failed and skipped nodes of the newest run that is not a test. |
+| `pz approve` | Record that you reviewed a plan's effects hash, so an agent's `approved_plan` is honoured; list or revoke records (pz 0.27.0). |
 | `pz ls` | List every node in the compiled DAG, in topological order. |
 | `pz runs` | List prior runs, newest first, with their command (run or test), status, timing, and provenance. |
 | `pz preview` | Show a sample of a source or pipeline, from a run or computed fresh. |
@@ -47,12 +48,14 @@ you need an exact flag or default. For the narrative version of how a run procee
 
 ## Global options
 
-These three options are not verb-specific.
+These options are not verb-specific.
 
 | Option | Meaning |
 |---|---|
 | `-?`, `-h`, `--help` | Show help and usage information. Works on `pz` itself and on every command. |
 | `--version` | Show version information. Top-level only. |
+| `--env <name>` | The `policy.yml` environment whose rules apply (pz 0.27.0). Falls back to `PZ_ENV`, then `default`. See [Policy and approvals](/concepts/policy-and-approvals/). |
+| `--actor <actor>` | Who is acting for `policy.yml`: `human` (default) or `agent` (pz 0.27.0). Falls back to `PZ_ACTOR`. Advisory: whoever holds the shell can change it. |
 | `--project <project>` | Project directory (default: current directory). Present on nearly every verb below. `pz init` takes a positional directory argument instead, and `pz connector test` takes neither. |
 
 ## pz init
@@ -138,7 +141,15 @@ rows, not the size of the source.
 | `--select <select>` | dbt-style node selector restricting which nodes are processed. | none |
 | `--all` | Select the whole project. Required for bare `pz run` when the project has 2+ independent flows. | — |
 | `--no-lock-check` | Skip `pz.lock.json` drift verification against `project.yml`. | off |
+| `--full-refresh` | Plan the effects of `pz run --full-refresh`, so the hash to approve matches that run (pz 0.27.0). | off |
 | `--json` | Print one JSON line, the [MCP envelope](#json-output), instead of text. | off |
+
+From pz 0.27.0 every plan carries the effects a run of the selection would have (`effects`) and their hash
+(`effects_hash`; `effectsHash` in `plan.json`): each sink write with its strategy, and the watermark and sync
+state an incremental or cdc source would advance. In a project with a `policy.yml`, the text output ends with an
+`effects:` line and one `policy:` line per refusal or approval the rules give for the actor and environment;
+`--json` adds a `policy` array. A project without a `policy.yml` prints nothing extra. See
+[Policy and approvals](/concepts/policy-and-approvals/).
 
 See also: [How a run works](/concepts/how-a-run-works/), [Selecting nodes](/concepts/selecting-nodes/).
 
@@ -175,6 +186,7 @@ $ pz run orders_enriched --full-refresh
 | `--sandbox` | Run the selected flow for real, but change nothing real: every source read is capped at `--slice` rows, every sink writes to a DuckDB file under `.pz/sandbox/<run-id>/` instead of its target, cdc datasets are read as snapshots, and state is read-only. Ends with a change report. Cannot be combined with `--until-caught-up` (exit `2`). | off |
 | `--slice <n>` | With `--sandbox`: the most rows each source read lands, 1 to 100000. A value outside that range is `PZ0550`. Without `--sandbox` it is a usage error (exit `2`). | `100` |
 | `--compare` | With `--sandbox`: read each real sink's row count through its own connector (read only) and report it next to the sandbox's. Without `--sandbox` it is a usage error (exit `2`). | off |
+| `--approved-plan <hash>` | The `effectsHash` from `pz plan --json` that a person reviewed (pz 0.27.0). The run is refused (`PZ0625`) before any source is read unless its effects hash to exactly this, and a `policy.yml` `approval` rule (`PZ0623`) is satisfied only by it. For the agent actor the hash also needs a record from `pz approve` (`PZ0627`). A sandbox run never needs one. | none |
 
 A sandbox run (pz 0.26.0) is described in [Try a change safely with a sandbox run](/how-to/try-a-change-in-a-sandbox/).
 It keeps its own run directory, so `pz runs`, `pz retry` and `pz clean` (without `--sandbox`) never see it.
@@ -235,6 +247,7 @@ $ pz retry --fail-fast
 | `--project <project>` | Project directory. | current directory |
 | `--fail-fast` | Cancel remaining nodes as soon as one fails. | off |
 | `--full-refresh` | Ignore stored watermarks for this invocation; capture and watermark advancement still run and re-establish them from the full extract. | off |
+| `--approved-plan <hash>` | As for [`pz run`](#pz-run) (pz 0.27.0). | none |
 | `--no-lock-check` | Skip `pz.lock.json` drift verification against `project.yml`. | off |
 | `--log-format <log-format>` | Output format: `text` or `json`. | `text` |
 | `--log-sql` | Publish a [`node_sql`](/reference/events/#node_sql) event with the exact statement each pipeline node and `custom_sql` check hands DuckDB, once per attempt, before it runs. Needs `--log-format json` (otherwise exit `2`). The text can carry values `env()` inlined: mask it before showing or storing it. | off |
@@ -628,6 +641,29 @@ The server provides diagnostics on open and save, quick fixes, hover and complet
 files, so diagnostics follow the last save. See [Set up your editor](/how-to/set-up-your-editor/) for what
 each feature does and how to attach the server in VS Code, Neovim and Helix.
 
+## pz approve
+
+Record that you reviewed a plan (pz 0.27.0). An agent's `--approved-plan` or `approved_plan` is honoured only for an
+effects hash recorded here, because an agent can compute the hash itself. `pz approve` writes
+`.pz/approvals/<hex digest>.json` with the hash, who approved (`human:<os user>`), the note, and the creation and
+expiry times. It never recomputes anything: you read `pz plan`, and name the hash you read. Run it in a shell the
+agent does not control; with the agent actor it is refused (`PZ0628`). See
+[Require approval before a run writes](/how-to/require-approval-before-a-run-writes/).
+
+```console
+$ pz approve sha256:6851ece11a0c03f7b50fc4ffd7e6ca22d59bfd571a629f8723122589ab492d2f --note "reviewed pz plan" --expires 2h
+approved sha256:6851ece11a0c03f7b50fc4ffd7e6ca22d59bfd571a629f8723122589ab492d2f until 2026-12-18T15:26:13Z
+```
+
+| Option | Meaning | Default |
+|---|---|---|
+| `<effects-hash>` | The `effectsHash` from `pz plan --json`: `sha256:` and 64 hex digits. | required, unless `--list` or `--revoke` |
+| `--project <project>` | Project directory. | current directory |
+| `--note <text>` | Why it was approved; kept in the record. | none |
+| `--expires <duration>` | How long the approval lasts, such as `30m`, `12h` or `7d`. Zero or negative is `PZ0628`. | `24h` |
+| `--list` | Print every recorded approval, oldest first, as `hash  active\|expired  expires <time>  <approver>  <note>`. | off |
+| `--revoke <hash>` | Delete the approval recorded for this hash. | none |
+
 ## pz restore
 
 Resolve declared non-builtin connectors against the host feeds, materialize them under
@@ -710,6 +746,7 @@ $ pz cdc drop crm.orders
 |---|---|---|
 | `<target>` | The CDC entity to drop, as `<connection>.<entity>`. Exactly one required. | required |
 | `--force` | Drop the replication slot even though this state store cannot show it is its own. It may be another environment's, so use only for an orphan. | off |
+| `--approved-plan <hash>` | The effects hash a person approved for this drop, when `policy.yml` lists `cdc_drop` under `approval` (pz 0.27.0). See [Policy and approvals](/concepts/policy-and-approvals/). | none |
 | `--project <project>` | Project directory. | current directory |
 | `--log-format <log-format>` | Output format: `text` or `json` (NDJSON `cdc_status` / `cdc_dropped` events, see [Events](/reference/events/)). | `text` |
 | `--state-url <state-url>` | Run-scoped HTTP state endpoint (absolute `http(s)` URL). Outranks `project.yml`'s `state:` and `PZ_STATE_*`; the token comes from `PZ_STATE_TOKEN`. | none |
@@ -774,6 +811,7 @@ $ pz state rollback crm.orders --to-run 20260901T120000Z --yes
 | `--reason <reason>` | Free text recorded in `.pz/state/audit.jsonl`. | none |
 | `--dry-run` | Print what would change, and change nothing. | off |
 | `--yes` | Skip the confirmation prompt. Required when stdout is not a TTY. | off |
+| `--approved-plan <hash>` | The effects hash a person approved for this change, when `policy.yml` requires one (pz 0.27.0). `--dry-run` prints the hash. | none |
 
 ### pz state set
 
@@ -796,6 +834,7 @@ $ pz state set crm.orders --value 2026-09-01T00:00:00Z --cursor updated_at --typ
 | `--reason <reason>` | Free text recorded in `.pz/state/audit.jsonl`. | none |
 | `--dry-run` | Print what would change, and change nothing. | off |
 | `--yes` | Skip the confirmation prompt. Required when stdout is not a TTY. | off |
+| `--approved-plan <hash>` | The effects hash a person approved for this change, when `policy.yml` requires one (pz 0.27.0). `--dry-run` prints the hash. | none |
 
 ### pz state clear
 
@@ -813,6 +852,7 @@ $ pz state clear crm.orders --yes
 | `--reason <reason>` | Free text recorded in `.pz/state/audit.jsonl`. | none |
 | `--dry-run` | Print what would change, and change nothing. | off |
 | `--yes` | Skip the confirmation prompt. Required when stdout is not a TTY. | off |
+| `--approved-plan <hash>` | The effects hash a person approved for this change, when `policy.yml` requires one (pz 0.27.0). `--dry-run` prints the hash. | none |
 
 See also: [State](/concepts/state/).
 

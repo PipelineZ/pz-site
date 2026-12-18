@@ -92,6 +92,15 @@ protocol. Read this guide to connect a client. The full envelope and tool table 
    as `inheritedPii` so you can find them, but nothing masks them at run time. See
    [Document a project and generate a catalog](/how-to/document-a-project/).
 
+   **Limit what the agent may do, and require approval to write.** From pz 0.27.0 an optional `policy.yml`
+   narrows the agent further than the flags: a run scope (`none`, `sandbox` or `real`), the connections it may read
+   and write, columns hidden from its previews, write budgets, and strategies that need an approved plan. The
+   MCP server is always the agent actor. The agent calls `pz_policy` to read its limits and `pz_plan` to get the
+   effects hash, then asks you to run `pz approve <hash>` in your own shell before it calls `pz_run` with
+   `approved_plan`. Locally this is advisory against anything that has a shell. See
+   [Require approval before a run writes](/how-to/require-approval-before-a-run-writes/) and
+   [Policy and approvals](/concepts/policy-and-approvals/).
+
    Two tools need neither flag, because they return metadata and edit only project files:
    `pz_lineage` reports which columns a node's columns are computed from
    ([Trace a column with lineage](/how-to/trace-a-column-with-lineage/)), and `pz_apply_fix`
