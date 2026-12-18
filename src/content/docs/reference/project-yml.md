@@ -74,6 +74,8 @@ gets the targeted `PZ0347`.
 | `retention` | map, or `off`/`false`/`no` | `keep_last: 10` | Automatic disk reclamation at the end of every run. |
 | `state` | map | `backend: local` | Where watermarks, run results, and the run-event stream live. |
 | `on_source_drift` | `ignore`\|`warn`\|`fail` | `ignore` | Run-time schema drift policy for contract-less source entities. |
+| `docs` | map: `title`, `intro` | none | The catalog index `pz docs` writes (pz 0.26.0). See [`docs:`](#docs) below. |
+| `profile` | map | none (no profiling) | Opts every source and table pipeline in to a data profile. See [`profile:`](#profile) below. |
 | `feeds` | — | retired | Removed. Declaring it is `PZ0352`: feeds are host configuration (`PZ_FEEDS` or `pz restore --feeds`), not project authoring. |
 
 ## `extensions:`
@@ -180,6 +182,35 @@ Each backend accepts only its own keys; a key from a different backend is `PZ012
 which may only be `false`). An explicit `project.yml` key always wins over its `PZ_STATE_*` counterpart: the
 environment supplies defaults for a project that expresses no opinion, never an override. Full
 detail is in [Move state off the local disk](/how-to/remote-state/).
+
+## `docs:`
+
+```yaml
+docs:
+  title: Shop pipelines
+  intro: docs/intro.md
+```
+
+Frames the catalog `pz docs` writes (pz 0.26.0). `title` is the index heading; `intro` is a project-relative
+path to a markdown file whose text opens the index. A `title` that is not text, or an `intro` that is not an
+existing project-relative `.md` file, is `PZ0150`. The block changes nothing a run does. See
+[Document a project and generate a catalog](/how-to/document-a-project/).
+
+## `profile:`
+
+```yaml
+profile:
+  default: basic        # basic | full
+  timeout: 30s          # per node
+  max_rows: 100000000   # a table with more rows is skipped unless the node sets sample:
+```
+
+Opts every SourceLoad and table pipeline in to a data profile after it lands, as if each declared
+`profile: <default>`. A node's own `profile:` (on its entity `read:`, `source()` call or sidecar) wins
+over the default, and `profile: false` on a node opts it out. Without a `profile:` block, and
+without a node-level declaration, nothing is profiled and nothing changes. `PZ_PROFILE=off` in the
+environment turns every profile off. A malformed block is `PZ0369`. See
+[Profile the data a node lands](/how-to/profile-the-data-a-node-lands/).
 
 ## `on_source_drift:`
 

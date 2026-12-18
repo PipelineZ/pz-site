@@ -43,6 +43,11 @@ protocol. Read this guide to connect a client. The full envelope and tool table 
    entirely when the flag is off, not present-but-refusing, so a connected agent never plans
    around a capability it doesn't have.
 
+   One tool is available without `--allow-run`: under `--allow-data`, `pz_run` is listed and runs
+   only with `sandbox: true`. A sandbox run reads the sources capped at a few rows, writes every
+   sink to a DuckDB file under `.pz/sandbox/`, leaves state untouched, and returns a change report.
+   See [Try a change safely with a sandbox run](/how-to/try-a-change-in-a-sandbox/).
+
    Add `--allow-run` only when you want the agent to run the project itself:
 
    ```bash
@@ -64,7 +69,7 @@ protocol. Read this guide to connect a client. The full envelope and tool table 
    because it opens a different door. A run moves data between your systems and never puts a row in the
    agent's context. `--allow-data` registers `pz_preview`, a small sample of a node's rows from a
    finished run or computed fresh, and `pz_staging_query`, one read-only `SELECT` over a run's staged
-   tables. Those rows go into the agent's context and from there to its model provider. Keep the two
+   tables, and `pz_profile`, the column statistics a run recorded for a node that opted in to profiling. Those rows go into the agent's context and from there to its model provider. Keep the two
    flags apart when you want an agent that edits and even runs a project but never reads it:
 
    ```bash
@@ -77,6 +82,21 @@ protocol. Read this guide to connect a client. The full envelope and tool table 
    query can rename and join columns, so it refuses any run in which a node has a redacted column
    (`PZ0612`) and the error names the nodes: the agent reads those through `pz_preview`. Mark the
    sensitive columns `redact: true` before you pass `--allow-data`.
+
+   From pz 0.26.0 a column can also be marked `pii: true`, in a connection's entity, a source's `columns:`
+   contract or a pipeline sidecar. That mask is for AI actors only: `pz_preview` shows it as `•••`,
+   `pz_staging_query` refuses a run that has such a column (`PZ0612`), and `pz preview` and
+   `pz staging query` on the CLI are unchanged for a person. `redact: true` hides the column from everyone.
+   Mark every column that holds personal data, including the ones a pipeline derives from it: run-time masking
+   covers the columns marked `pii`, not columns computed from them. The analysed manifest lists such columns
+   as `inheritedPii` so you can find them, but nothing masks them at run time. See
+   [Document a project and generate a catalog](/how-to/document-a-project/).
+
+   Two tools need neither flag, because they return metadata and edit only project files:
+   `pz_lineage` reports which columns a node's columns are computed from
+   ([Trace a column with lineage](/how-to/trace-a-column-with-lineage/)), and `pz_apply_fix`
+   applies one fix of a diagnostic, to every file or none
+   ([Apply a fix from a diagnostic](/how-to/apply-a-fix-from-a-diagnostic/)).
 
 3. **If your client isn't one of the four**, wire it up by hand. Every client needs the same two
    things: a command to launch (`pz mcp`, optionally with `--allow-run` and `--allow-data`) and a working directory

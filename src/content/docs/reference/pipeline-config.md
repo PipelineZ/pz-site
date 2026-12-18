@@ -31,11 +31,14 @@ not valid YAML, or whose top level is not a mapping, is `PZ0101`.
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
+| `description` | text | none | What the pipeline produces, plain text of at most 2000 characters, never evaluated as a template (pz 0.26.0). Changes no node id. `PZ0150` when malformed. |
+| `owner` | text | none | Who to ask about it; not empty (pz 0.26.0). `PZ0150` otherwise. |
 | `pipeline` | string | required | The pipeline this sidecar configures. Must match a `.sql` file's base name exactly. |
 | `materialization` | `table`\|`ephemeral` | `table` | `table` runs the pipeline as its own node and stages its result. `ephemeral` inlines the pipeline's SQL as a CTE into every pipeline that `ref()`s it, producing no node of its own. |
 | `tags` | list of strings | empty | Labels for `--select tag:<name>` node selection. See [Selecting nodes](/concepts/selecting-nodes/). |
 | `checks` | list of check mappings | empty | Data-quality checks to run against this pipeline's result. See below. |
-| `columns` | list of `{ name, redact }` mappings | empty | Redaction marks on this pipeline's output columns, read only by `pz preview`. See [`columns:`](#columns). |
+| `columns` | list of `{ name, redact }` mappings | empty | Redaction marks on this pipeline's output columns, read by `pz preview` and by data profiles. See [`columns:`](#columns). |
+| `profile` | `true`, `false`, `basic`, `full`, or a mapping | none | Opts this pipeline's staged table in to a data profile. The mapping keys are listed in [Profile the data a node lands](/how-to/profile-the-data-a-node-lands/). |
 
 :::caution
 `materialization` only recognizes the literal value `ephemeral`. Any other value, including a
@@ -138,6 +141,8 @@ columns:
 |---|---|---|---|
 | `name` | column name | required | An output column of this pipeline. Matched ignoring case. |
 | `redact` | bool | `false` | `true` marks the column. |
+| `description` | text | none | What the column holds (pz 0.26.0). Documentation only. |
+| `pii` | bool | `false` | `true` hides the column from AI actors only (pz 0.26.0): `pz_preview` masks it and `pz_staging_query` refuses a run that has one (`PZ0612`). A person's CLI is unchanged. `redact` stays the absolute mark. |
 
 No other key is accepted: a `type:` is refused (`PZ0101`), because types belong in a source's
 `columns:` contract, not here. Two entries whose names differ only in case are refused
@@ -145,7 +150,7 @@ No other key is accepted: a `type:` is refused (`PZ0101`), because types belong 
 outputs, usually a typo or a column renamed in the SQL; the check runs only for a pipeline whose
 SQL dry-compiles.
 
-Marks do not follow a column through a pipeline. A column marked on a source, or on an upstream
+`PZ0404` (a warning) names a documented column the output does not have, with the nearest column. Marks, `pii` included, do not follow a column through a pipeline: run-time masking covers the columns marked, not columns computed from them (the analysed manifest lists those as `inheritedPii`). A column marked on a source, or on an upstream
 pipeline, is not marked in this pipeline's output: mark it again here if this pipeline outputs it.
 This list is also where to mark a column read from a source that has no `columns:` contract (see
 [Redacting columns](/reference/connections-yml/#redacting-columns)).

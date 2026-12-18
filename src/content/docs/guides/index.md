@@ -32,10 +32,20 @@ Each guide solves one task and shows how to verify the result. If you are new to
 - [Observe runs with Azure Monitor](/how-to/observe-runs-with-azure-monitor/): OpenTelemetry metrics and traces.
 - [Inspect and validate](/how-to/inspect-and-validate/): `pz ls`, `pz plan`, and `pz validate --connect`.
 - [Preview data](/how-to/preview-data/): a redacted sample of a source or pipeline, from a run or fresh.
+- [Try a change safely with a sandbox run](/how-to/try-a-change-in-a-sandbox/): run a flow on a few rows with sinks redirected, and read what a real run would change.
+- [Profile the data a node lands](/how-to/profile-the-data-a-node-lands/): row counts, null counts and column statistics per run, and how they change.
+- [Trace a column with lineage](/how-to/trace-a-column-with-lineage/): where a column comes from and what depends on it.
+- [Apply a fix from a diagnostic](/how-to/apply-a-fix-from-a-diagnostic/): `--show-fixes`, editor quick fixes and `pz_apply_fix`.
+
+## Authoring
+
+- [Set up your editor](/how-to/set-up-your-editor/): connect an LSP client to `pz lsp` for diagnostics, quick fixes, hover and completion.
+- [Format a project](/how-to/format-a-project/): `pz fmt` and the house key order.
+- [Document a project and generate a catalog](/how-to/document-a-project/): descriptions, owners, `pii`, and `pz docs`.
 
 ## AI agents
 
-- [Use pz with an AI agent](/how-to/use-with-an-ai-agent/): the MCP server and what an agent can do with it.
+- [Use pz with an AI agent](/how-to/use-with-an-ai-agent/): the MCP server and what an agent can do with it, including sandbox runs and fixes.
 
 ## Extend
 
