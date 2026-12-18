@@ -17,7 +17,7 @@ you need an exact flag or default. For the narrative version of how a run procee
 | `pz validate` | Check config and SQL without running anything. |
 | `pz compile` | Render pipelines and build the DAG, without running anything. |
 | `pz plan` | Show the execution strategy the engine would use for each node. |
-| `pz run` | Execute a flow end to end: read, transform, check, write. |
+| `pz run` | Execute a flow end to end: read, transform, check, write. With `--sandbox`, change nothing real and report what a run would do. |
 | `pz test` | Run data checks and their required ancestors, without writing to sinks or changing state. |
 | `pz retry` | Re-run the failed and skipped nodes of the newest run that is not a test. |
 | `pz ls` | List every node in the compiled DAG, in topological order. |
@@ -26,11 +26,15 @@ you need an exact flag or default. For the narrative version of how a run procee
 | `pz staging query` | Run one read-only SELECT against a finished run's staging. |
 | `pz connectors` | List every registered connector and its capabilities. |
 | `pz explain` | Explain an error code offline: what raises it and how to fix it. |
+| `pz profile` | Show a node's data profile as a run recorded it, with its change against earlier runs. |
+| `pz lineage` | Show which columns a node's or a column's values are computed from, and what depends on them. |
+| `pz fmt` | Put `connections.yml` and pipeline sidecars into the house key order and move constant `source()`/`sink()` options into `connections.yml`. |
+| `pz lsp` | Serve diagnostics, quick fixes, hover and completion to an editor over the Language Server Protocol. |
 | `pz restore` | Resolve and download declared non-builtin connector packages. |
 | `pz connector test` | Run protocol conformance checks against an out-of-process connector. |
 | `pz cdc status` | Report change-capture health for every CDC entity. |
 | `pz cdc drop` | Drop change-capture state for one CDC entity. |
-| `pz clean` | Reclaim disk space from old runs. |
+| `pz clean` | Reclaim disk space from old runs, or remove sandbox runs with `--sandbox`. |
 | `pz state show` | Report stored watermark and sync state. |
 | `pz state rollback` | Roll a watermark back to a value from a prior run. |
 | `pz state set` | Set a watermark's value directly. |
@@ -82,9 +86,10 @@ $ pz validate --connect
 | `--vars <vars>` | JSON object of var overrides. | none |
 | `--connect` | Also probe connectivity and detect schema drift (tier 5). | off |
 | `--no-lock-check` | Skip `pz.lock.json` drift verification against `project.yml`. | off |
+| `--show-fixes` | Under each error that has fixes, print a `fix: <title>` line. The edits themselves are in `--json`. | off |
 | `--json` | Print one JSON line, the [MCP envelope](#json-output), instead of text. | off |
 
-See also: [Validation and errors](/concepts/validation-and-errors/), [Error codes](/reference/error-codes/).
+See also: [Apply a fix from a diagnostic](/how-to/apply-a-fix-from-a-diagnostic/), [Validation and errors](/concepts/validation-and-errors/), [Error codes](/reference/error-codes/).
 
 ## pz compile
 
@@ -99,9 +104,10 @@ $ pz compile
 | `--project <project>` | Project directory. | current directory |
 | `--vars <vars>` | JSON object of var overrides. | none |
 | `--select <select>` | dbt-style node selector restricting which nodes are processed. | none |
+| `--show-fixes` | Under each error that has fixes, print a `fix: <title>` line. The edits themselves are in `--json`. | off |
 | `--json` | Print one JSON line, the [MCP envelope](#json-output), instead of text. | off |
 
-See also: [How a run works](/concepts/how-a-run-works/).
+See also: [Apply a fix from a diagnostic](/how-to/apply-a-fix-from-a-diagnostic/), [How a run works](/concepts/how-a-run-works/).
 
 ## pz plan
 
@@ -165,6 +171,16 @@ $ pz run orders_enriched --full-refresh
 | `--otel-metrics-endpoint <url>` | `http/protobuf` only: the full metrics URL, used as-is. Falls back to `PZ_OTEL_METRICS_ENDPOINT` when no `--otel-*` flag is given. | none |
 | `--otel-headers-file <path>` | `http/protobuf` only: a file of `Name=value` header lines, re-read before every export. Falls back to `PZ_OTEL_HEADERS_FILE` when no `--otel-*` flag is given. | none |
 | `--state-url <state-url>` | Run-scoped HTTP state endpoint (absolute `http(s)` URL). Outranks `project.yml`'s `state:` and `PZ_STATE_*`. | none |
+| `--sandbox` | Run the selected flow for real, but change nothing real: every source read is capped at `--slice` rows, every sink writes to a DuckDB file under `.pz/sandbox/<run-id>/` instead of its target, cdc datasets are read as snapshots, and state is read-only. Ends with a change report. Cannot be combined with `--until-caught-up` (exit `2`). | off |
+| `--slice <n>` | With `--sandbox`: the most rows each source read lands, 1 to 100000. A value outside that range is `PZ0550`. Without `--sandbox` it is a usage error (exit `2`). | `100` |
+| `--compare` | With `--sandbox`: read each real sink's row count through its own connector (read only) and report it next to the sandbox's. Without `--sandbox` it is a usage error (exit `2`). | off |
+
+A sandbox run is described in [Try a change safely with a sandbox run](/how-to/try-a-change-in-a-sandbox/).
+It keeps its own run directory, so `pz runs`, `pz retry` and `pz clean` (without `--sandbox`) never see it.
+After the run summary it prints the change report as four blocks (Effects, Schema, Data, Plan) and writes
+`change_report.json` next to the run's `run_results.json`. With `--log-format json` the report is one more
+NDJSON line after the events instead. The report is information: the exit code follows node and check
+failures alone. The newest 5 sandbox runs are kept; older ones are removed when the next sandbox run starts.
 
 See also: [How a run works](/concepts/how-a-run-works/), [Delivery guarantees](/concepts/delivery-guarantees/).
 
@@ -467,6 +483,124 @@ With `--json`, `result` is `{"code","name","area","description"}` for one code a
 
 See also: [Error codes](/reference/error-codes/), [MCP contract](/reference/mcp-contract/).
 
+## pz profile
+
+Show a node's data profile as a finished run recorded it: the row count and each column's null
+count, and for a `full` profile also min, max, approximate distinct count, mean, median and the most
+frequent values of low-cardinality columns. Only nodes that opted in with
+[`profile:`](/how-to/profile-the-data-a-node-lands/) have one. It reads run artifacts and does not open DuckDB,
+unless `--recompute` is given.
+
+```console
+$ pz profile latest raw.orders
+$ pz profile latest stg_orders.total --history 5
+$ pz profile 20261201T081500Z-3f9a stg_orders --recompute --json
+```
+
+| Option | Meaning | Default |
+|---|---|---|
+| `<run>` | A run id (see `pz runs`), or `latest`. | required |
+| `<node>[.<column>]` | A source or pipeline node name, optionally narrowed to one column. | required |
+| `--project <project>` | Project directory. | current directory |
+| `--history <n>` | Also list the node's profile in this many earlier runs, 0 to 50, with the row-count change against the previous run. | `0` |
+| `--recompute` | Compute a fresh `full` profile from the run's retained `staging.duckdb`. This scans the table again, so it needs the run's staging to still exist (see `pz clean`). | off |
+| `--json` | Print one JSON object instead of a table. | off |
+
+A run, node, recorded profile or column that does not exist is `PZ0370` (exit `2`). A `--history`
+outside 0 to 50 is a usage error. See [Profile the data a node lands](/how-to/profile-the-data-a-node-lands/).
+
+## pz lineage
+
+Show column-level lineage: which upstream columns a node's (or one column's) values are computed
+from, and which downstream columns depend on them. Read-only: it compiles the project and reads the
+pipelines' SQL through DuckDB's own parser, with no run, no connector I/O and nothing written.
+
+```console
+$ pz lineage orders_enriched
+$ pz lineage orders_enriched.total --downstream
+$ pz lineage raw.orders --downstream --depth 2
+```
+
+The argument is a pipeline name, or `connection.entity` for a source or a sink, optionally followed
+by `.column`. With a node alone the default direction is upstream; with a column it is both.
+
+| Option | Meaning | Default |
+|---|---|---|
+| `<node>[.<column>]` | The node or column to start from. | required |
+| `--project <project>` | Project directory. | current directory |
+| `--upstream` | Only what the node (or column) is computed from. Cannot be combined with `--downstream`. | off |
+| `--downstream` | Only what is computed from the node (or column). | off |
+| `--depth <n>` | Follow at most this many hops. | all |
+| `--json` | Print one JSON line, the [MCP envelope](#json-output). `result` is the same as the `pz_lineage` tool's. | off |
+
+Each line is one edge group, indented by hop: `orders.total <- [derived] stg_orders.amount, stg_orders.tax`.
+The tag is the column's class, or its role. The classes are:
+
+- `direct`: a bare reference to one input column.
+- `derived`: an expression, `CASE`, function, cast or window function over input columns (a window function adds `via window`).
+- `aggregated`: an aggregate.
+- `opaque`: a construct the analysis does not classify. The line starts with `?` and carries its reason. An opaque column lists every column in scope as a flagged superset; it is never a guess.
+
+Columns used only to filter, join, group or order are reported with the roles `filter` and `join`
+rather than as output columns. Opaque constructs are recursive CTEs, `PIVOT`/`UNPIVOT`, table functions,
+lateral references, `COLUMNS()`, lambdas, positional references, functions pz cannot look up (macros,
+extensions), ambiguous or unresolved names, and a star over a relation whose columns are not known.
+A source without a `columns:` contract has no known columns until a run has observed them.
+
+An unknown node is `PZ0630`, an unknown column `PZ0631`, and `--upstream` with `--downstream`, an
+unknown direction or a negative depth is `PZ0632`. All exit `2`.
+
+See also: [Trace a column with lineage](/how-to/trace-a-column-with-lineage/).
+
+## pz fmt
+
+Put `connections.yml` and the pipeline sidecars into one house form, and move the constant options of
+`source()`/`sink()` calls into `entities: <e>: read:`/`write:` in `connections.yml`. It plans plain text
+edits over the original files rather than re-emitting YAML, so comments, quoting, blank lines and line
+endings are kept. Without `--check` it writes in place.
+
+```console
+$ pz fmt
+$ pz fmt --check --diff
+$ pz fmt connections.yml --explain
+```
+
+| Option | Meaning | Default |
+|---|---|---|
+| `[paths]` | Files or directories to format. A path outside the project, or one that is neither a file nor a directory, is `PZ0615`. | the whole project |
+| `--project <project>` | Project directory. | current directory |
+| `--check` | Write nothing; print the unified diff and exit `1` if any file would change. | off |
+| `--diff` | Print the unified diff of every change, also when writing. | off |
+| `--explain` | Say what was moved and what was left alone, and why. | off |
+| `--force` | Format a project that does not compile: key order only, no moves, no equivalence check. | off |
+| `--json` | Print one JSON line, the [MCP envelope](#json-output), with the whole format as one fix (`result.fix.edits`, the shape of a diagnostic's fix) and `applied`. | off |
+
+Exit codes: `0` when the project is formatted (or was just formatted), `1` for `--check` when a file
+would change, `2` when the project does not load or compile (without `--force`) or when the format was
+refused (`PZ0615`). Before it writes, `pz fmt` compiles the result in a scratch copy and requires the same
+manifest (node ids and options) and a second pass with nothing left to do; a move that fails is retried
+as key order only, and one that still fails is refused with nothing written. There is no MCP tool for it.
+
+See also: [Format a project](/how-to/format-a-project/).
+
+## pz lsp
+
+Serve a Language Server (LSP 3.17) over stdio for the project the edited file belongs to (the nearest
+`project.yml` upward). Stdout carries only protocol frames.
+
+```console
+$ pz lsp
+$ pz lsp --log /tmp/pz-lsp.log
+```
+
+| Option | Meaning | Default |
+|---|---|---|
+| `--log <file>` | Append the server's own log lines to this file instead of stderr. | stderr |
+
+The server provides diagnostics on open and save, quick fixes, hover and completion. It reads saved
+files, so diagnostics follow the last save. See [Set up your editor](/how-to/set-up-your-editor/) for what
+each feature does and how to attach the server in VS Code, Neovim and Helix.
+
 ## pz restore
 
 Resolve declared non-builtin connectors against the host feeds, materialize them under
@@ -570,6 +704,7 @@ $ pz clean --keep-last 5
 | `--keep-last <keep-last>` | Keep the newest N runs. `0` selects every run, including the newest. | `1` |
 | `--older-than <older-than>` | Select runs older than a duration like `30m`, `12h`, or `7d`. The newest run is kept regardless. | none |
 | `--purge` | Delete whole run directories instead of only `staging.duckdb`. | off |
+| `--sandbox` | Delete every sandbox run under `.pz/sandbox/` that no live run holds, and nothing else. Combined with `--keep-last`, `--older-than` or `--purge` it is `PZ0511`. | off |
 | `--dry-run` | Print what would be deleted, and delete nothing. | off |
 
 `--keep-last` and `--older-than` are mutually exclusive (`PZ0511`). See also:
@@ -766,7 +901,7 @@ for each event's shape is in [Run events](/reference/events/).
 ### JSON output
 
 `pz validate`, `pz compile`, `pz plan`, `pz ls`, `pz connectors`, `pz state show` and `pz explain`
-accept `--json` (pz 0.25.0). Stdout is then exactly one line, the
+accept `--json` (pz 0.25.0); `pz lineage` and `pz fmt` accept it too. Stdout is then exactly one line, the
 [MCP result envelope](/reference/mcp-contract/#the-envelope), so a script or an agent with only a
 shell reads what an MCP client would:
 

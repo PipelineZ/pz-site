@@ -264,7 +264,7 @@ references that never appear in logs or artifacts; the scaffold ships a runnable
 `pz plan` and `pz compile` let you inspect the graph and strategies without touching data.
 
 **Agents (article 9's reviewability, extended).** `pz mcp` serves the current project to
-an AI coding agent over the Model Context Protocol: 26 typed tools for introspecting the
+an AI coding agent over the Model Context Protocol: 29 typed tools for introspecting the
 DAG, validating, authoring connections and pipelines, and reading the docs. Execution is
 opt-in - `pz_run`, `pz_retry`, and `pz_run_results` are registered only when the server is
 started with `--allow-run`, so an agent pointed at a project can read and edit it without

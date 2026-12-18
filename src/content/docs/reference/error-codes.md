@@ -167,6 +167,8 @@ codes from the YAML author's side.
 | `PZ0366` | OAuth2RefreshTokenRotated | An http connection with `auth.type: oauth2_refresh_token` got a token response carrying a `refresh_token` different from the configured one: the provider rotates refresh tokens. pz has no secret store to keep the new one, and the configured token may now be revoked, so the read fails permanently and the new access token is never used. Configure the provider for non-rotating refresh tokens, authorize again and update `auth.refresh_token`, or set `auth.rotation: ignore` for a provider that keeps old refresh tokens valid. | Running a node |
 | `PZ0367` | VariantConfigInvalid | A read's `variant:` is not a list of column names, repeats a name, or names the read's incremental cursor (a watermark compares a typed column, not a `VARIANT`). | Loading connections.yml, compiling a `source()` call |
 | `PZ0368` | ColumnContractTypeInvalid | A `columns:` type that does not parse: not a flat type (`int`, `bigint`, `double`, `decimal`, `varchar`, `boolean`, `date`, `timestamp`), `t[]`, `t[n]`, `struct(name type, ...)` or `map(flatKey, type)` built from them. Reported for every bad column at load, before any read. Quote a nested type inside a YAML flow mapping (`{ tags: "varchar[]" }`). | Loading connections.yml |
+| `PZ0369` | ProfileConfigInvalid | A `profile:` declaration is malformed: not `true`, `false`, `basic`, `full` or a mapping; an unknown key; a mode other than `basic` or `full`; `columns` or `exclude` that is not a list of names, or both given; or a `top_k`, `top_k_max_distinct`, `sample`, `timeout` or `max_rows` outside its range. Reported at load, before any read. | Loading connections.yml, a pipeline sidecar or project.yml |
+| `PZ0370` | ProfileUnavailable | `pz profile` or `pz_profile` has no profile to show: the run, the node, the node's recorded profile (it did not opt in, or the run predates profiles) or the named column does not exist. Declare `profile:` on the node and run again, or recompute with `--recompute`. | `pz profile`, `pz_profile` |
 
 ## 04xx: SQL
 
@@ -239,10 +241,12 @@ maintenance.
 | `PZ0547` | VariantConversionFailed | A `variant:` column could not become `VARIANT` after the read landed: the read did not land it (the message lists what it did land), it landed as something other than `VARCHAR`/`JSON`, or some rows hold text that is not JSON. The message counts those rows and never quotes a value; the staged text is left as it was. | Loading a source |
 | `PZ0548` | CdcDropWithoutPosition | `pz cdc drop` refused a Postgres replication slot that exists while this state store cannot show it is its own: the store holds no position for the dataset, a position read from another slot, or a position another reader has confirmed the slot past. The slot may be another environment's. `--force` drops it anyway. | `pz cdc drop` |
 | `PZ0549` | StateSchemaNotCurrent | `pz test` refused a SQL Server state store whose schema is older than this pz, or not created yet. A test changes nothing outside its own run, so it never creates or migrates the schema; `pz run` once with this pz does. | `pz test` |
+| `PZ0550` | SandboxRequestInvalid | A sandbox run was asked for something it cannot do: a `--slice` outside 1 to 100000, a retry (a sandbox is never retried), a comparison without data access, or a project whose engine settings the sandbox sink cannot honour. | `pz run --sandbox`, `pz_run` |
+| `PZ0551` | SandboxEscape | A sandbox run reached a sink write that was not redirected to the sandbox database. The node fails before the connector is opened, so nothing real was written. A pz defect, not a project error: report it with the run id. | `pz run --sandbox`, `pz_run` |
 
 ## 06xx: MCP
 
-The `pz mcp` authoring and verification surface, and `pz explain`. Every other error an MCP tool returns is one of
+The `pz mcp` authoring and verification surface, `pz explain`, `pz fmt` and `pz lineage`. Every other error an MCP tool returns is one of
 the codes above, unchanged. See the [MCP contract](/reference/mcp-contract/) for the full tool
 table.
 
@@ -261,6 +265,11 @@ table.
 | `PZ0611` | McpClientConfigHasComments | `pz mcp init`'s target client config file legally carries comments or trailing commas (JSONC), which pz cannot round-trip while merging in the `pz` server entry — refused rather than silently stripping the comments. The message pastes in the exact entry to add by hand. | `pz mcp init` |
 | `PZ0612` | McpStagingQueryRedacted | `pz_staging_query` was asked about a run in which a node has a `redact: true` column, or about a run with no preview index (written by an older pz), so redaction cannot be ruled out. A query can rename and join columns, so the mark cannot follow the values into the result; the error names the nodes. Use `pz_preview`, which masks the marked columns, or drop `redact: true` if the column is not sensitive. | `pz_staging_query` under `pz mcp --allow-data` |
 | `PZ0613` | ExplainCodeUnknown | `pz explain` or `pz_explain` was given a string that is not a known error code, or `pz explain` was given neither a code nor `--all`. The message names the nearest code when one is a single edit away. | `pz explain`, `pz_explain` |
+| `PZ0614` | FixNotApplicable | `pz_apply_fix` could not apply a fix: no diagnostic matches what the caller named (or several do), the fix index is out of range, an edit lies outside the project directory, or the files no longer hold what the diagnostic saw. Nothing is written. Run `pz_validate` again and apply the fix of the diagnostic it reports now. | `pz_apply_fix` |
+| `PZ0615` | FmtUnsafe | `pz fmt` refused to write: the formatted project would not compile to the same manifest (a changed node id or option), formatting once did not reach a fixed point, or a path it was given is not a file or directory inside the project. Nothing is written. Run `pz fmt --check --explain` to see which edit is involved. | `pz fmt` |
+| `PZ0630` | LineageNodeUnknown | `pz lineage` or `pz_lineage` was given a node that is not in the project. The hint names the nearest node when one is a single edit away. | `pz lineage`, `pz_lineage` |
+| `PZ0631` | LineageColumnUnknown | `pz lineage` or `pz_lineage` named a column the node does not produce. The message lists the node's columns. A node whose output schema could not be bound has no column list to check against. | `pz lineage`, `pz_lineage` |
+| `PZ0632` | LineageArgumentInvalid | `pz lineage` or `pz_lineage` was given arguments that cannot be combined or read: both `--upstream` and `--downstream`, an unknown `direction`, or a negative `depth`. | `pz lineage`, `pz_lineage` |
 
 ## Retired codes
 

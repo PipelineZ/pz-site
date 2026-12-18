@@ -35,7 +35,8 @@ not valid YAML, or whose top level is not a mapping, is `PZ0101`.
 | `materialization` | `table`\|`ephemeral` | `table` | `table` runs the pipeline as its own node and stages its result. `ephemeral` inlines the pipeline's SQL as a CTE into every pipeline that `ref()`s it, producing no node of its own. |
 | `tags` | list of strings | empty | Labels for `--select tag:<name>` node selection. See [Selecting nodes](/concepts/selecting-nodes/). |
 | `checks` | list of check mappings | empty | Data-quality checks to run against this pipeline's result. See below. |
-| `columns` | list of `{ name, redact }` mappings | empty | Redaction marks on this pipeline's output columns, read only by `pz preview`. See [`columns:`](#columns). |
+| `columns` | list of `{ name, redact }` mappings | empty | Redaction marks on this pipeline's output columns, read by `pz preview` and by data profiles. See [`columns:`](#columns). |
+| `profile` | `true`, `false`, `basic`, `full`, or a mapping | none | Opts this pipeline's staged table in to a data profile. The mapping keys are listed in [Profile the data a node lands](/how-to/profile-the-data-a-node-lands/). |
 
 :::caution
 `materialization` only recognizes the literal value `ephemeral`. Any other value, including a

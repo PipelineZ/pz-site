@@ -71,6 +71,30 @@ error PZ0341: entity 'products' declared in both connections.yml and its source(
 The code and message always appear. The file and line appear when the error traces to a specific
 place. The hint, when present, follows an em dash and suggests the fix.
 
+### Fixes and structured locations
+
+In `--json` output, in an MCP result and in the library's `HostResult.Errors`, an error or warning
+can carry more than the console line shows. Each member is optional and written only when set, so an
+error without them has the bytes it always had, and the console text of every error is unchanged:
+
+| Member | What it holds |
+|---|---|
+| `location` | The file and a range (`start` and `end`, each a `line` and `col`) the error points at. |
+| `nodeId` | The node the error belongs to, when it has one. |
+| `related` | Other places the error refers to. |
+| `params` | The values the message was built from, as data. |
+| `fingerprint` | A stable identifier for the diagnostic, which `pz_apply_fix` accepts to name it. |
+| `fixes` | Zero or more fixes: a title and the range edits that apply it. |
+
+A fix is offered only when its edit is total: pz does not offer a partial one. Fixes exist for a
+`source()`/`sink()` call split across lines, a key or keyword argument one edit away from a name pz owns,
+an entity side declared on both surfaces (`PZ0341`, in either direction), an incremental dataset feeding
+`strategy: append` (`PZ0214`: accept duplicates, or switch to merge when the output declares its keys), and
+a source read by several pipelines (`PZ0349`: read it once in a new `pipelines/stg_*.sql` and `ref()` it).
+`pz validate --show-fixes` and `pz compile --show-fixes` print the titles; the
+[LSP server](/how-to/set-up-your-editor/) offers them as quick fixes and the MCP tool `pz_apply_fix`
+applies one. See [Apply a fix from a diagnostic](/how-to/apply-a-fix-from-a-diagnostic/).
+
 ### Aggregate reporting
 
 A tier that finds three problems reports all three, not just the first. This holds within
@@ -94,7 +118,8 @@ guard:
 | `04xx` | SQL dry-compile. |
 | `05xx` | Runtime: node execution, retry, state, and `pz clean`. |
 | `051x` | Data checks. |
-| `06xx` | MCP server: the tools `pz mcp` exposes to AI agents. |
+| `055x` | Sandbox runs. |
+| `06xx` | MCP server: the tools `pz mcp` exposes to AI agents, plus `pz explain`, `pz fmt` (`PZ0615`) and `pz lineage` (`PZ063x`). |
 
 ## Example
 
@@ -119,3 +144,4 @@ error PZ0301: connection 'raw', connector 'localfiles': unknown option 'roots' (
 - [Selecting nodes](/concepts/selecting-nodes/): the selector errors `PZ0210`, `PZ0215`, and `PZ0216`.
 - [Inspect and validate a project](/how-to/inspect-and-validate/): running `pz validate` and `pz plan` in practice.
 - [Error codes](/reference/error-codes/): the full registry, every code, message, and fix.
+- [Apply a fix from a diagnostic](/how-to/apply-a-fix-from-a-diagnostic/): `--show-fixes`, quick fixes in an editor, and `pz_apply_fix`.

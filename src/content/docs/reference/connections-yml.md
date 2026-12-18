@@ -119,6 +119,7 @@ through as a connector-specific read option (see [Connector-specific keys](#conn
 |---|---|---|---|
 | `columns` | map of column name to a contract type, or to `{ type, redact, pointer }` | none (contract-less) | Typed read contract, e.g. `id: bigint`, `email: varchar`, `tags: "varchar[]"`. See [Column types](#column-types). Required by some connectors on the universal execution tier; optional elsewhere. The long form marks a column for redaction (see [Redacting columns](#redacting-columns)) or, on `http`, reads a nested field. |
 | `sync` | map: `mode`, plus mode-specific keys | mode `auto` | Resume behavior for this entity. See below. |
+| `profile` | `true`, `false`, `basic`, `full`, or a mapping | none | Opts this source's landed table in to a data profile. Like every read option it may instead be a `source()` keyword argument, never both (`PZ0341`). See [Profile the data a node lands](/how-to/profile-the-data-a-node-lands/). |
 | `retry` | map | inherits the connection's `retry:` | Overrides retry for this entity's reads only. Same keys as connection-level `retry:`. |
 | `variant` | list of column names | none | Landed columns of JSON text that become DuckDB `VARIANT`. See [`variant:`](#variant). |
 | `partition_column`, `partitions` | string, integer (1–16) | none | On connectors that support parallel reads (`postgres`, `sqlserver`): the column to split on and how many partitions to read concurrently. Connector-specific; see that connector's page. |
