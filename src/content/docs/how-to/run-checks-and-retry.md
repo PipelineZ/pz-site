@@ -53,15 +53,17 @@ the next run starts after what the test read.
 ### 2. Gate a run behind checks passing
 
 A check is observational. It fails the run but does not stop its pipeline's sink writes: the
-check and the write are siblings, not a gate in front of a door. See
-[Checks](/concepts/checks/#checks-observe-they-dont-gate) for why. If bad data must never reach a
-destination, chain the two commands yourself:
+check and the write are siblings, not a gate in front of a door, and checks do not block sink
+writes yet. See [Checks](/concepts/checks/#checks-observe-they-dont-gate) for why. If bad data
+must never reach a destination, chain the two commands yourself:
 
 ```console
-$ pz test && pz run
+$ pz test && pz run --all
 ```
 
-`pz test` writes to no sink, so the load only happens once every check has passed.
+`pz test` writes to no sink, so the load only happens once every check has passed. Pass `--all`
+(or a flow name, `pz run orders_enriched`): on a project with two or more independent flows a
+bare `pz run` stops with `PZ0215` before running anything.
 
 ### 3. Resume a failed run
 
@@ -107,7 +109,7 @@ $ pz test; echo $?
 
 | If you see | Do |
 |---|---|
-| A check fails but the sink still wrote the rows | This is expected: checks are observational. Chain `pz test && pz run` if the write must be gated. |
+| A check fails but the sink still wrote the rows | This is expected: checks are observational. Chain `pz test && pz run --all` if the write must be gated. |
 | `PZ0113` at compile time | A check's type is misspelled, or its options are malformed. Fix it before any data moves. |
 | `PZ0510` from `pz test` or `pz run` | A check found violating rows. Read the row sample in `run_results.json`, or opt out with `sample_values: false`. |
 | `pz retry` says "nothing to retry" but you expected a resume | The newest run that is not a test already succeeded. Check `pz runs` for the run you meant. |
