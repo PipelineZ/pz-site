@@ -50,7 +50,8 @@ endpoint instead. Read it once a project needs to run somewhere with no durable 
      url: https://state.example/api/agents/runs/<run-id>/state
    ```
 
-   `backend: http` covers watermarks and sync state only. Run results and the event stream stay
+   `backend: http` covers watermarks, sync state and, since pz 0.28.0, the columns a real run wrote to each sink
+   (the `sink-schemas` scope, which a sandbox run's change report diffs against; the SQL Server backend keeps it too). Run results and the event stream stay
    local (`run_results.json` and stdout). Set `PZ_STATE_TOKEN` if the endpoint requires a bearer
    token; `pz` sends it only when the variable is set. Set `timeout_seconds` (or
    `PZ_STATE_TIMEOUT_SECONDS`) to bound how long one state request may take (default 100 seconds);

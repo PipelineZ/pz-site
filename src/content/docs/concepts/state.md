@@ -21,6 +21,7 @@ fresh checkout with no `.pz/` directory runs correctly, it just starts from scra
 │   ├── watermarks.json   # per-entity incremental cursor position
 │   ├── sync-state.json   # per-entity sync/CDC position
 │   ├── schemas.json      # accepted schema baselines, for drift detection
+│   ├── sink_schemas.json # the columns a real run last wrote to each sink output
 │   └── audit.jsonl       # log of every manual pz state edit
 ├── runs/<run-id>/
 │   ├── staging.duckdb    # that run's staging database

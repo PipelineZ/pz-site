@@ -25,7 +25,7 @@ my-project/
     ├── packages/           # restored connector assemblies
     ├── target/             # compiled SQL, manifest.json, plan.json
     ├── runs/<run_id>/      # run_results.json, staging.duckdb
-    └── state/              # watermarks.json, sync-state.json
+    └── state/              # watermarks.json, sync-state.json, schemas.json, sink_schemas.json
 ```
 
 `pz init` writes `project.yml`, `connections.yml`, and a `.gitignore` that excludes `.pz/`. The
@@ -139,7 +139,9 @@ excludes the whole directory.
 - **`.pz/runs/<run_id>/`** holds one directory per run: `run_results.json` and, until swept by
   retention, that run's `staging.duckdb`. See [How a run works](/concepts/how-a-run-works/).
 - **`.pz/state/`** holds `watermarks.json` for incremental cursors and `sync-state.json` for
-  connector-managed continuation tokens. See [Incremental loads](/concepts/incremental-loads/).
+  connector-managed continuation tokens. `sink_schemas.json` (pz 0.28.0) records the columns a real run
+  wrote to each sink output, which a sandbox run's change report diffs against. See
+  [Incremental loads](/concepts/incremental-loads/).
 
 `pz clean` reclaims disk from `.pz/runs` without touching `.pz/state`, `.pz/target`, or
 `.pz/packages`.
