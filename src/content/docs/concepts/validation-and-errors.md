@@ -61,21 +61,30 @@ note: dataset 'raw.orders' has no columns: contract — 2 pipeline(s) not dry-co
 ### How errors are printed
 
 Every validation failure is a `PzError` with five fields: a code, a message, an optional file, an
-optional line, and an optional hint. `pz` prints one line per error:
+optional line, and an optional hint. In a terminal `pz` prints each error the way a compiler does:
 
 ```
-error PZ0210: Selector 'stg_orderz' matched no nodes.
-error PZ0341: entity 'products' declared in both connections.yml and its source() call (pipelines/product_catalog.sql:5) — hint: remove one declaration; the two never merge
+error PZ0120: engine: unknown key 'thread' -- did you mean 'threads'.
+  --> project.yml:13:3
+   |
+13 |   thread: 2
+   |   ^^^^^^
+   = hint: engine: accepts: batch_bytes, breaker, check_samples, duckdb, force_universal, node_timeout, threads
+   = fix: rename `thread` to `threads` (pz validate --fix applies it)
 ```
 
-The code and message always appear. The file and line appear when the error traces to a specific
-place. The hint, when present, follows an em dash and suggests the fix.
+The code and message always appear. The location appears when the error traces to a specific
+place: `file:line:col` with the line and a caret under the range when pz knows the range, else
+`file:line` or `file`. The hint, when present, suggests the next step, and the first fix the error
+offers follows it. With `--log-format json`, where a program reads stderr line by line, each error
+stays on one line: `error PZ0120: engine: unknown key 'thread' -- did you mean 'threads'.
+(project.yml), hint: engine: accepts: ...`.
 
 ### Fixes and structured locations
 
 In `--json` output, in an MCP result and in the library's `HostResult.Errors`, an error or warning
-can carry more than the console line shows. Each member is optional and written only when set, so an
-error without them has the bytes it always had, and the console text of every error is unchanged:
+can carry more than the console shows. Each member is optional and written only when set, so an
+error without them has the bytes it always had:
 
 | Member | What it holds |
 |---|---|
@@ -91,7 +100,8 @@ A fix is offered only when its edit is total: pz does not offer a partial one. F
 an entity side declared on both surfaces (`PZ0341`, in either direction), an incremental dataset feeding
 `strategy: append` (`PZ0214`: accept duplicates, or switch to merge when the output declares its keys), and
 a source read by several pipelines (`PZ0349`: read it once in a new `pipelines/stg_*.sql` and `ref()` it).
-`pz validate --show-fixes` and `pz compile --show-fixes` print the titles; the
+A terminal shows each error's first fix; `pz validate --show-fixes` and `pz compile --show-fixes` list
+them all, and `pz validate --fix` applies every fix that needs no choice (one fix, one edit). The
 [LSP server](/how-to/set-up-your-editor/) offers them as quick fixes and the MCP tool `pz_apply_fix`
 applies one. See [Apply a fix from a diagnostic](/how-to/apply-a-fix-from-a-diagnostic/).
 
@@ -127,7 +137,9 @@ A project with a typo'd `ref()` fails at tier 2, before any SQL runs:
 
 ```console
 $ pz validate
-error PZ0201: pipeline 'orders_enriched' calls ref('stg_orderz'), which does not exist (pipelines/orders_enriched.sql:5) — hint: did you mean 'stg_orders'?
+error PZ0201: pipeline 'orders_enriched' calls ref('stg_orderz') but no pipeline named 'stg_orderz' exists
+ --> pipelines/orders_enriched.sql
+  = hint: did you mean 'stg_orders'?
 ```
 
 The same project with a valid graph but a connector option typo'd fails one tier later, at tier
@@ -135,7 +147,9 @@ The same project with a valid graph but a connector option typo'd fails one tier
 
 ```console
 $ pz validate
-error PZ0301: connection 'raw', connector 'localfiles': unknown option 'roots' (connections.yml:4) — hint: did you mean 'root'?
+error PZ0301: connection 'lake': unknown option 'roots'
+ --> connections.yml
+  = hint: remove or rename it -- accepted options: root -- did you mean 'root'
 ```
 
 ## Related

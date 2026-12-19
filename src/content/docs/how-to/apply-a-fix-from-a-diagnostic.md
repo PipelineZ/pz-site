@@ -16,19 +16,41 @@ applies to every file it names or to none.
 
 ## Steps
 
-1. **List the fixes.** `--show-fixes` prints a `fix:` line under each error that has one:
+1. **List the fixes.** `pz validate` prints each error's first fix under it; `--show-fixes` lists them all:
 
    ```console
    $ pz validate --show-fixes
-   error PZ0341: source 'raw.customers' declares read options in connections.yml AND at its source() call site. (pipelines/orders_enriched.sql) — hint: declare in one place: drop the kwargs, or drop the `read:` block
-     fix: Keep the `read:` block, drop the call's options
-     fix: Keep the call's options, drop the `read:` block
+   error PZ0341: source 'raw.customers' declares read options in connections.yml AND at its source() call site.
+    --> pipelines/orders_enriched.sql:7:9
+     |
+   7 | join {{ source('raw', 'customers', format: 'csv') }} as c
+     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = hint: declare in one place: drop the kwargs, or drop the `read:` block
+     = fix: keep the `read:` block, drop the call's options
+     = fix: keep the call's options, drop the `read:` block
    ```
 
    This is the `sample` template with `format: 'csv'` added to the `source('raw', 'customers')` call, which
    `connections.yml` already declares. `pz validate` exits `2`; `pz compile --show-fixes` does the same.
 
+   A fix that needs no choice, where the error offers exactly one fix and that fix is one edit, is marked
+   `(pz validate --fix applies it)`.
+
 2. **Apply one.** Choose where you work:
+
+   - **From the terminal**, `pz validate --fix` applies every fix that needs no choice, validates again
+     (fixing one error can reveal the next), and prints what it changed. An error that offers a choice,
+     like the `PZ0341` above, is left for you:
+
+     ```console
+     $ pz validate --fix
+     fixed project.yml:13:3: Rename `thread` to `threads` (PZ0120)
+     error PZ0341: source 'raw.customers' declares read options in connections.yml AND at its source() call site.
+      --> pipelines/orders_enriched.sql:7:9
+     ...
+     ```
+
+     The edits of one round are written together, to every file or none.
 
    - **In an editor** connected to [`pz lsp`](/how-to/set-up-your-editor/), use the quick fix on the
      diagnostic. It is offered only while the buffer is the text pz analysed; save first if you have edited.

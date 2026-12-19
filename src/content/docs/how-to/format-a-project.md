@@ -18,7 +18,9 @@ byte-order mark, no final newline) are kept.
 ## Steps
 
 1. **See what would change.** `--check` writes nothing, prints the unified diff, and exits `1` when any
-   file would change. On the `sample` template, whose sinks and one source carry their options in the SQL:
+   file would change. On a project whose sinks and one source carry their options in the SQL (the
+   `sample` template did before pz 0.29; every template now ships formatted, so a fresh scaffold prints
+   `already formatted`):
 
    ```console
    $ pz fmt --check --diff --explain

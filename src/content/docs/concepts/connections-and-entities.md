@@ -130,9 +130,11 @@ is equivalent to declaring the same options under `entities: customers: read:` i
 an entity-side's options in both places is an error, not a precedence rule: `pz` never merges a
 YAML default with a call-site override, so whichever file you open tells the whole story.
 
-The `sample` template uses both spellings deliberately: `customers` and `orders` are declared in
-`connections.yml` because more than one pipeline could want them on the same terms, while
-`products` carries its options at its own `source()` call, because only one pipeline reads it.
+Every template declares its options in `connections.yml` (since pz 0.29), the layout
+[`pz fmt`](/how-to/format-a-project/) keeps: it moves constant `source()`/`sink()` keyword
+arguments there. The call-site spelling stays valid for an option that is not constant or that
+you would rather read next to the SQL. The diagram below shows the call-site spelling on
+`products` and `product_catalog`, as the `sample` template had it before pz 0.29.
 
 <figure class="dgm">
   <fastdraw-diagram src="/diagrams/concepts/connections-and-entities.fdraw">

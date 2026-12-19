@@ -66,7 +66,8 @@ pipeline `stg_orders`. `data/` is the sample CSV data those pipelines read, and
 
 `connections.yml` declares two [connections](/concepts/key-concepts/#connection): `raw`, a
 folder of CSVs, and `lake`, where results land. Each [entity](/concepts/key-concepts/#entity)
-under `raw` names a CSV and its column types, since CSV doesn't describe its own schema:
+under `raw` names a CSV and its column types, since CSV doesn't describe its own schema, and each
+entity under `lake` says how its result is written:
 
 ```yaml title="connections.yml"
 raw:
@@ -88,16 +89,37 @@ raw:
           customer_id: bigint
           amount: double
           status: varchar
+    products:
+      read:
+        path: data/products.csv
+        format: csv
+        columns:
+          id: bigint
+          name: varchar
+          price: double
 
 lake:
   connector: localfiles
   root: out
+  entities:
+    order_totals:
+      write:
+        strategy: replace
+        format: csv
+    orders_curated:
+      write:
+        strategy: replace
+        format: parquet
+    product_catalog:
+      write:
+        strategy: replace
+        format: csv
 ```
 
 `pipelines/orders_enriched.sql` uses all three template calls a pipeline needs:
 
 ```sql title="pipelines/orders_enriched.sql"
-INSERT INTO {{ sink('lake', 'orders_curated', strategy: 'replace', format: 'parquet') }}
+INSERT INTO {{ sink('lake', 'orders_curated') }}
 SELECT
     o.id,
     o.amount,
@@ -113,14 +135,14 @@ to a staging table name and declares one read edge of the dependency graph.
 `ref('stg_orders')` names another pipeline's result, here the `stg_orders` pipeline's filtered
 orders. `pz` runs `stg_orders` first and wires the edge automatically, no separate registration.
 
-`sink('lake', 'orders_curated', strategy: 'replace', format: 'parquet')` writes the query's
-result to the `orders_curated` entity in `lake`. `strategy: 'replace'` overwrites the
-destination on each run instead of appending to it.
+`sink('lake', 'orders_curated')` writes the query's result to the `orders_curated` entity in
+`lake`. Its `write:` block in `connections.yml` says how: `strategy: replace` overwrites the
+destination on each run instead of appending to it, and `format: parquet` picks the file format.
 
-A read or write option lives in `connections.yml` under `entities:`, exactly like `customers`
-and `orders` above, or as keyword arguments on the `source()`/`sink()` call that uses it, like
-`orders_curated` here. Never both: `pipelines/product_catalog.sql` shows the call-site form,
-declaring its `products` read inline because it's the only pipeline that reads it. See
+Every read and write option of this project lives in `connections.yml`, under the entity, so the
+SQL only names what it reads and writes. That is the layout `pz fmt` keeps, and
+`pz fmt --check` passes on the project as scaffolded. The same options can also be keyword
+arguments on the `source()`/`sink()` call, never both for one entity. See
 [Connections and entities](/concepts/connections-and-entities/) for the full rule.
 
 ## 3. Validate before running anything
@@ -178,9 +200,9 @@ customer_id,total
 ```
 
 Each write lands under `out/`, in a directory named after its entity, because `lake` declares
-`root: out` and neither sink call overrides the path. `orders_curated` is Parquet under
+`root: out` and no entity sets its own `path:`. `orders_curated` is Parquet under
 `out/orders_curated/`, `product_catalog` is CSV under `out/product_catalog/`, and the totals
-you just read are CSV under `out/order_totals/`. A `path:` keyword on a `sink()` call would
+you just read are CSV under `out/order_totals/`. A `path:` under an entity's `write:` would
 override this for one entity, and an absolute path would ignore `root:` entirely.
 
 ## 6. See every node

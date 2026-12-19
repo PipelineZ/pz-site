@@ -6,8 +6,11 @@ sidebar:
 ---
 
 Every error `pz` raises carries a stable `PZ####` code, grouped below by the stage of the
-system that raises it. A console error prints as `error PZ####: <message> (<file>:<line>) —
-hint: <hint>`, though `file`, `line`, and `hint` are each omitted when the error carries none.
+system that raises it. In a terminal an error prints as `error PZ####: <message>`, then the
+location (`--> <file>:<line>:<col>`), the line with a caret under the problem, `= hint: <hint>`
+and the first fix; with `--log-format json` it stays one line, `error PZ####: <message>
+(<file>:<line>), hint: <hint>`. Location, hint and fix are each omitted when the error carries
+none. See [Errors and warnings](/reference/cli/#errors-and-warnings).
 To look a code up from the terminal or from an agent, run [`pz explain <code>`](/reference/cli/#pz-explain)
 or call the MCP tool `pz_explain`; both read the same offline catalog (since pz 0.25.0), which
 carries a name, an area and a description for every code below.
@@ -60,7 +63,7 @@ declarations, and node selection.
 | `PZ0206` | SinkBindingConflict | More than one pipeline's `sink()` call claims the same connection and entity. | Compiling the DAG |
 | `PZ0208` | InvalidSinkCall | A `sink()` call is malformed: missing arguments, extra positional arguments, or a duplicated keyword. | Rendering pipeline SQL |
 | `PZ0209` | MergeRequiresKeys | A `strategy: merge` write declares no `keys:`. | Compiling the DAG |
-| `PZ0210` | SelectorNoMatch | A `--select` atom matched zero nodes. | `pz run`/`pz plan` node selection |
+| `PZ0210` | SelectorNoMatch | A node selector names nothing: a flow name or `--select` atom matched zero nodes, or `pz preview` was given a node the project does not have. A mistyped option is `PZ0618`. | `pz run`/`pz plan` node selection, `pz preview` |
 | `PZ0211` | KeysWithoutMerge | A write declares `keys:` with a strategy other than `merge`. | Compiling the DAG |
 | `PZ0212` | CursorInvalid | An incremental cursor column is missing from, or mistyped in, a declared `columns:` contract. | Compiling the DAG |
 | `PZ0213` | WindowConfigInvalid | A bounded-window config (`max_window`/`initial`/`until`) violates a semantic rule, such as `until` not exceeding `initial`. | Compiling the DAG |
@@ -273,6 +276,7 @@ table.
 | `PZ0615` | FmtUnsafe | `pz fmt` refused to write: the formatted project would not compile to the same manifest (a changed node id or option), formatting once did not reach a fixed point, or a path it was given is not a file or directory inside the project. Nothing is written. Run `pz fmt --check --explain` to see which edit is involved. | `pz fmt` |
 | `PZ0616` | ServeListenRefused | `pz serve --http` was asked to listen on an address that is not loopback with no bearer token configured, so it refused to start (pz 0.27.0). Set `PZ_SERVE_TOKEN` or pass `--token-file`, or listen on `127.0.0.1`. | `pz serve` |
 | `PZ0617` | ServeRequestRefused | A request to `pz serve --http` was refused before any tool ran: the bearer token is missing or wrong (HTTP 401), the `Origin` is not allowed, or the `Host` is not a loopback name on a loopback listener (HTTP 403). The body is an envelope with this code and names which check failed, never the token. Send `Authorization: Bearer <token>`, or list the origin with `--allow-origin`. | `pz serve` over HTTP |
+| `PZ0618` | UsageInvalid | The command line itself is wrong: an option the verb does not have, a command pz does not know, a missing or extra argument, or an option value outside what it accepts. Every verb reports it the same way and exits `2`. Run `pz <verb> --help` for its arguments and options, or `pz --help` for the commands. | every verb |
 | `PZ0630` | LineageNodeUnknown | `pz lineage` or `pz_lineage` was given a node that is not in the project. The hint names the nearest node when one is a single edit away. | `pz lineage`, `pz_lineage` |
 | `PZ0631` | LineageColumnUnknown | `pz lineage` or `pz_lineage` named a column the node does not produce. The message lists the node's columns. A node whose output schema could not be bound has no column list to check against. | `pz lineage`, `pz_lineage` |
 | `PZ0632` | LineageArgumentInvalid | `pz lineage` or `pz_lineage` was given arguments that cannot be combined or read: both `--upstream` and `--downstream`, an unknown `direction`, or a negative `depth`. | `pz lineage`, `pz_lineage` |
