@@ -187,14 +187,16 @@ $ pz run orders_enriched --full-refresh
 | `--state-url <state-url>` | Run-scoped HTTP state endpoint (absolute `http(s)` URL). Outranks `project.yml`'s `state:` and `PZ_STATE_*`. | none |
 | `--sandbox` | Run the selected flow for real, but change nothing real: every source read is capped at `--slice` rows, every sink writes to a DuckDB file under `.pz/sandbox/<run-id>/` instead of its target, cdc datasets are read as snapshots, and state is read-only. Ends with a change report. Cannot be combined with `--until-caught-up` (exit `2`). | off |
 | `--slice <n>` | With `--sandbox`: the most rows each source read lands, 1 to 100000. A value outside that range is `PZ0550`. Without `--sandbox` it is a usage error (exit `2`). | `100` |
-| `--compare` | With `--sandbox`: read each real sink's row count through its own connector (read only) and report it next to the sandbox's. Without `--sandbox` it is a usage error (exit `2`). | off |
+| `--compare` | With `--sandbox`: read each real sink's row count and columns through its own connector (read only), report the count next to the sandbox's and diff the columns against the sandbox's (pz 0.28.0). A default `localfiles` sink is read where it writes, `<root>/<entity>/`. Without `--sandbox` it is a usage error (exit `2`). | off |
 | `--approved-plan <hash>` | The `effectsHash` from `pz plan --json` that a person reviewed (pz 0.27.0). The run is refused (`PZ0625`) before any source is read unless its effects hash to exactly this, and a `policy.yml` `approval` rule (`PZ0623`) is satisfied only by it. For the agent actor the hash also needs a record from `pz approve` (`PZ0627`). A sandbox run never needs one. | none |
 
 A sandbox run (pz 0.26.0) is described in [Try a change safely with a sandbox run](/how-to/try-a-change-in-a-sandbox/).
 It keeps its own run directory, so `pz runs`, `pz retry` and `pz clean` (without `--sandbox`) never see it.
-After the run summary it prints the change report as four blocks (Effects, Schema, Data, Plan) and writes
-`change_report.json` next to the run's `run_results.json`. With `--log-format json` the report is one more
-NDJSON line after the events instead. The report is information: the exit code follows node and check
+After the run summary it prints the change report: first its `summary` (pz 0.28.0), a headline and one line per
+output saying which columns it gains, loses or retypes and how many rows it would write, then four blocks
+(Effects, Schema, Data, Plan). It writes `change_report.json` next to the run's `run_results.json`. With
+`--log-format json` stdout carries run events only (pz 0.28.0); the stream ends with `change_report_written`,
+which names the file to read. The report is information: the exit code follows node and check
 failures alone. The newest 5 sandbox runs are kept; older ones are removed when the next sandbox run starts.
 
 See also: [How a run works](/concepts/how-a-run-works/), [Delivery guarantees](/concepts/delivery-guarantees/).
