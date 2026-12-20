@@ -75,16 +75,22 @@ writes. That means a failing check fails the run, but does not stop the flagged 
 landing at their destination: the check and the write are siblings, not a gate in front of a
 door.
 
-Treat a red check as an alarm on data that already shipped, not as a precondition for shipping
-it. When you need an actual gate, run the checks first and only load if they pass:
+Checks do not block sink writes yet. Treat a red check as an alarm on data that already shipped,
+not as a precondition for shipping it. When you need an actual gate, run the checks first and
+only load if they pass:
 
 ```console
-$ pz test && pz run
+$ pz test && pz run --all
 ```
 
 `pz test` runs the checks and their required ancestors, the owning pipeline and its sources,
-without touching any sink. Chained with `pz run`, the load only happens behind a fully green
-check pass.
+without touching any sink. Chained with `pz run --all`, the load only happens behind a fully
+green check pass. The `--all` matters: a project with two or more independent flows, like the
+`sample` template, refuses a bare `pz run` with `PZ0215`. To gate one flow, select its checks
+and name the flow: `pz test --select 'orders_enriched+' && pz run orders_enriched` (a bare
+`--select orders_enriched` matches the pipeline, not its checks, so it runs none). The chain reads every
+source twice, once for the checks and once for the load, and a source that changed in between
+is loaded unchecked.
 
 ### `check_samples` and per-check overrides
 

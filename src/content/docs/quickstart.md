@@ -18,8 +18,10 @@ Check it's on your `PATH`:
 
 ```console
 $ pz --version
-0.3.0
+0.28.0+c5a1153c6b43e9a11cbcd35a467c39aa2d61599b
 ```
+
+The part after `+` is the commit the build came from. This page matches pz 0.28.
 
 ## 1. Create a project
 
@@ -29,7 +31,10 @@ scaffolded a new pz project 'demo' at /home/you/demo
 next steps:
   cd demo && pz run orders_enriched
   (this template ships two independent flows; `pz run --all` runs both)
+$ cd demo
 ```
+
+Every command from here on runs inside `demo/`, the project directory.
 
 `--template sample` scaffolds a runnable worked example instead of the empty `minimal` default:
 
@@ -134,30 +139,33 @@ This template ships two independent flows, the orders chain and the products cha
 `pz run` refuses and asks you to name one or pass `--all`:
 
 ```console
-$ cd demo
 $ pz run --all
-ok src_raw__customers 3 rows 28ms
-ok src_raw__orders 5 rows 20ms
-ok src_raw__products 3 rows 7ms
-ok stg_orders 3 rows 20ms
-ok product_catalog 3 rows 12ms
-ok orders_enriched 3 rows 14ms
-ok order_totals 2 rows 14ms
-ok check_orders_enriched_not_null_id_email 0 rows 3ms
-ok check_orders_enriched_unique_id 0 rows 4ms
-ok lake.orders_curated 3 rows 18ms
-ok lake.product_catalog 3 rows 27ms
-ok lake.order_totals 2 rows 1ms
-run 20260819T193054712Z-04a1: 12 succeeded, 0 failed, 0 skipped
+ok src_raw__customers 3 rows 9ms
+ok src_raw__orders 3 rows 10ms
+ok src_raw__products 3 rows 6ms
+ok stg_orders 3 rows 6ms
+ok product_catalog 3 rows 6ms
+ok order_totals 2 rows 5ms
+ok orders_enriched 3 rows 6ms
+ok lake.product_catalog 3 rows 9ms
+ok check_orders_enriched_not_null_id_email 0 rows 2ms
+ok lake.order_totals 2 rows 8ms
+ok check_orders_enriched_unique_id 0 rows 3ms
+ok lake.orders_curated 3 rows 4ms
+run 20261219T212931113Z-f283: 12 succeeded, 0 failed, 0 skipped (/home/you/demo/.pz/runs/20261219T212931113Z-f283/run_results.json)
 ```
+
+`src_raw__orders` loads 3 of the 5 rows in `data/orders.csv`: `stg_orders` keeps only the
+statuses in `vars.statuses`, and pz pushes that filter down into the read. Independent nodes run
+at the same time, so the order of the lines can differ from run to run.
 
 Every source loaded, every pipeline ran in dependency order, both data-quality
 [checks](/concepts/checks/) ran inline, and all three sinks wrote.
 
 :::tip
-A failing check fails the run but does not stop its pipeline's sink write: checks observe, they
-don't gate. See [Run checks and retry](/how-to/run-checks-and-retry/) if you want a check
-failure to block a load.
+A failing check fails the run but does not stop its pipeline's sink write: checks do not block
+sink writes yet. See [Run checks and retry](/how-to/run-checks-and-retry/) for running the checks
+first, so a check failure stops the load.
 :::
 
 ## 5. Look at the result

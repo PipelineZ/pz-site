@@ -34,8 +34,10 @@ Verify:
 
 ```console
 $ pz --version
-0.3.0
+0.28.0+c5a1153c6b43e9a11cbcd35a467c39aa2d61599b
 ```
+
+The version comes first; the part after `+` is the commit the build came from.
 
 If the shell cannot find `pz`, the global tools folder is not on your `PATH`. On Linux and macOS
 it is `~/.dotnet/tools`; on Windows it is `%USERPROFILE%\.dotnet\tools`. Add it and open a new
