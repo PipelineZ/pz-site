@@ -143,11 +143,14 @@ WHERE amount >= {{ var('min_amount') }}
 ```
 
 ```sql title="pipelines/product_catalog.sql"
-INSERT INTO {{ sink('lake', 'product_catalog', strategy: 'replace', format: 'csv') }}
+INSERT INTO {{ sink('lake', 'product_catalog') }}
 SELECT id, name, price
-FROM {{ source('raw', 'products', path: 'data/products.csv', format: 'csv',
-    columns: { id: 'bigint', name: 'varchar', price: 'double' }) }}
+FROM {{ source('raw', 'products') }}
 ```
+
+The read options of `products` and the write options of `product_catalog` (path, format, column
+types, strategy) live in `connections.yml`; see [Connections and entities](/concepts/connections-and-entities/)
+for the call-site spelling of the same options.
 
 ## Related
 

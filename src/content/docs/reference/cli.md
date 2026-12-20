@@ -54,11 +54,34 @@ These options are not verb-specific.
 
 | Option | Meaning |
 |---|---|
-| `-?`, `-h`, `--help` | Show help and usage information. Works on `pz` itself and on every command. |
+| `-?`, `-h`, `--help` | Show help and usage information. `pz --help` (and a bare `pz`) lists the commands under headings (Start, Author, Run, Inspect, State and CDC, Connectors, Agents and editors) with one line each; `pz <command> --help` lists that command's options. |
 | `--version` | Show version information. Top-level only. |
+| `--project <project>` | Project directory (default: current directory). Present on nearly every verb below. `pz init` takes a positional directory argument instead, and `pz connector test` takes neither. |
+
+### Policy options
+
+These two exist only on the verbs that evaluate `policy.yml`: `pz run`, `pz plan`, `pz test`,
+`pz retry`, `pz preview`, `pz staging query`, `pz approve`, `pz state set`/`rollback`/`clear`,
+`pz cdc drop`, `pz mcp` and `pz serve`. Another verb's help does not list them, and passing one
+there is a usage error (`PZ0618`).
+
+| Option | Meaning |
+|---|---|
 | `--env <name>` | The `policy.yml` environment whose rules apply (pz 0.27.0). Falls back to `PZ_ENV`, then `default`. See [Policy and approvals](/concepts/policy-and-approvals/). |
 | `--actor <actor>` | Who is acting for `policy.yml`: `human` (default) or `agent` (pz 0.27.0). Falls back to `PZ_ACTOR`. Advisory: whoever holds the shell can change it. |
-| `--project <project>` | Project directory (default: current directory). Present on nearly every verb below. `pz init` takes a positional directory argument instead, and `pz connector test` takes neither. |
+
+### Usage errors
+
+A wrong command line gets one code and one format, whatever the verb: an option the verb does
+not have, a command pz does not know, a missing or extra argument, or an option value outside
+what it accepts. It prints `error PZ0618: ...` with a hint naming the verb's `--help`, and exits
+`2`:
+
+```console
+$ pz run --all --no-color
+error PZ0618: unrecognized option '--no-color' for pz run.
+  = hint: run `pz run --help` for its arguments and options
+```
 
 ## pz init
 
@@ -92,7 +115,8 @@ $ pz validate --connect
 | `--vars <vars>` | JSON object of var overrides. | none |
 | `--connect` | Also probe connectivity and detect schema drift (tier 5). | off |
 | `--no-lock-check` | Skip `pz.lock.json` drift verification against `project.yml`. | off |
-| `--show-fixes` | Under each error that has fixes, print a `fix: <title>` line. The edits themselves are in `--json`. | off |
+| `--show-fixes` | Under each error, list every fix it offers (the first one prints without this flag). The edits themselves are in `--json`. | off |
+| `--fix` | Apply every fix that needs no choice (the error offers one fix, and that fix is one edit), then validate again and report what is left. Prints a `fixed <file>:<line>:<col>: <title> (<code>)` line per fix. | off |
 | `--json` | Print one JSON line, the [MCP envelope](#json-output), instead of text. | off |
 
 See also: [Apply a fix from a diagnostic](/how-to/apply-a-fix-from-a-diagnostic/), [Validation and errors](/concepts/validation-and-errors/), [Error codes](/reference/error-codes/).
@@ -110,7 +134,7 @@ $ pz compile
 | `--project <project>` | Project directory. | current directory |
 | `--vars <vars>` | JSON object of var overrides. | none |
 | `--select <select>` | dbt-style node selector restricting which nodes are processed. | none |
-| `--show-fixes` | Under each error that has fixes, print a `fix: <title>` line. The edits themselves are in `--json`. | off |
+| `--show-fixes` | Under each error, list every fix it offers (the first one prints without this flag). The edits themselves are in `--json`. | off |
 | `--json` | Print one JSON line, the [MCP envelope](#json-output), instead of text. | off |
 
 See also: [Apply a fix from a diagnostic](/how-to/apply-a-fix-from-a-diagnostic/), [How a run works](/concepts/how-a-run-works/).
@@ -732,7 +756,7 @@ pz serve: listening on http://127.0.0.1:7433/mcp
 | `--token-file <path>` | Read the bearer token from this file (trimmed) instead of `PZ_SERVE_TOKEN`. | none |
 | `--allow-origin <origin>` | Also accept this `Origin` (`scheme://host[:port]`). Repeatable. Loopback pages are accepted on a loopback listener. | none |
 
-The policy actor is the global `--actor` or `PZ_ACTOR`, and for `pz serve` it is `agent` unless you say `human`.
+The policy actor is `--actor` or `PZ_ACTOR`, and for `pz serve` it is `agent` unless you say `human`.
 With a bearer token set, every request must carry `Authorization: Bearer <token>`; a missing or wrong token, an
 `Origin` that is not allowed, or on a loopback listener a `Host` that is not a loopback name, is refused with
 `PZ0617` before any tool runs. pz has no TLS: put a reverse proxy in front for anything beyond loopback.
@@ -1025,7 +1049,7 @@ Install per shell:
 |---|---|
 | `0` | Success. Every node succeeded, or the reported check (`pz cdc status`, `pz state show`) is healthy. |
 | `1` | Run or check failure. At least one node failed, or `pz cdc status` found an unhealthy entity, or `pz state show` found a corrupt state file. Also returned for a run cancelled (Ctrl-C, `SIGTERM`, `SIGHUP`) after at least one node had already failed. |
-| `2` | Usage or configuration error: bad flags, invalid `project.yml`/`connections.yml`, a validation failure. |
+| `2` | Usage or configuration error: a wrong command line (`PZ0618`), invalid `project.yml`/`connections.yml`, a validation failure. |
 | `3` | Fatal engine error: an unexpected failure outside normal node execution or configuration, or a run cancelled before any node had failed. |
 
 Set `PZ_DEBUG=1` (any non-empty, non-`0` value) to include the full stack trace on an
@@ -1040,6 +1064,33 @@ run that will not wind down never traps an operator or a supervisor's stop seque
 left alone, for an operator to request a stuck process's dump.
 
 ## Output formats
+
+### Errors and warnings
+
+In a terminal, an error or warning reads like a compiler's: the location as `file:line:col`, the
+line itself with a caret under the problem, the hint, and the first fix:
+
+```console
+$ pz validate
+error PZ0120: engine: unknown key 'thread' -- did you mean 'threads'.
+  --> project.yml:13:3
+   |
+13 |   thread: 2
+   |   ^^^^^^
+   = hint: engine: accepts: batch_bytes, breaker, check_samples, duckdb, force_universal, node_timeout, threads
+   = fix: rename `thread` to `threads` (pz validate --fix applies it)
+```
+
+The location is `file:line` or `file` when the error knows no column, and the frame is left out
+when the file cannot be read. A frame never shows a credential: from a key that names one (`password:`,
+`client_secret:`, `PWD=`, `SECRET '...'`) the rest of the line prints as `***` unless the value is one `${VAR}`
+reference, and a URL's userinfo prints as `***@`. A warning's fix is shown but never applied by `--fix`.
+
+With `--log-format json`, where a program reads stderr line by line, every error and warning stays
+on one line instead: `error PZ####: <message> (<file>:<line>), hint: <hint>` and
+`warning: PZ#### <message> (<file>), hint: <hint>`.
+
+### Run output
 
 `pz run`, `pz test`, and `pz retry` accept `--log-format text` (the default) or
 `--log-format json`, which emits NDJSON: one JSON object per run event on stdout, instead of the

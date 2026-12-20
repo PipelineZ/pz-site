@@ -29,8 +29,9 @@ my-project/
 ```
 
 `pz init` writes `project.yml`, `connections.yml`, and a `.gitignore` that excludes `.pz/`. The
-`pipelines/` directory and its contents exist only once you add a first pipeline, unless you
-scaffold from a template that ships one.
+`minimal` template also writes `pipelines/README.md`, an example pipeline to copy, and no `.sql`
+file; until a project has one, `pz validate`, `pz run` and the other verbs that compile say
+`note: no pipelines yet: create pipelines/<name>.sql`.
 
 ## `project.yml`
 
@@ -96,7 +97,7 @@ Every `.sql` file under `pipelines/` is a pipeline, named after its file. There 
 registration list: dropping a file into the folder is what makes it part of the project.
 
 ```sql title="pipelines/orders_enriched.sql"
-INSERT INTO {{ sink('lake', 'orders_curated', strategy: 'replace', format: 'parquet') }}
+INSERT INTO {{ sink('lake', 'orders_curated') }}
 SELECT
     o.id,
     o.amount,
