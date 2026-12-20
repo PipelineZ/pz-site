@@ -266,13 +266,21 @@ it. A run recorded in a SQL Server state store before the store kept the command
 apart from a test; retry treats it as a run and prints a note saying so. Takes no `--select` or
 `--vars`: retry re-runs the prior intent verbatim.
 
+`--run <runId>` retries another run (pz 0.29.0). An id that names no run, or a `pz test`, is
+[`PZ0502`](/errors/pz0502/). When a newer run already ran again any node the retry would run, it
+refuses with [`PZ0552`](/errors/pz0552/): retrying would repeat that work, and an append output
+would get the rows twice. Otherwise it runs, reading sources again rather than reusing the older
+run's staged data, and prints a note saying the run is not the newest.
+
 ```console
 $ pz retry --fail-fast
+$ pz retry --run 20261220T101500123Z-3f9a
 ```
 
 | Option | Meaning | Default |
 |---|---|---|
 | `--project <project>` | Project directory. | current directory |
+| `--run <runId>` | The run to retry, an id from [`pz runs`](#pz-runs) (pz 0.29.0). | the newest run that is not a test |
 | `--fail-fast` | Cancel remaining nodes as soon as one fails. | off |
 | `--full-refresh` | Ignore stored watermarks for this invocation; capture and watermark advancement still run and re-establish them from the full extract. | off |
 | `--approved-plan <hash>` | As for [`pz run`](#pz-run) (pz 0.27.0). | none |
@@ -519,9 +527,24 @@ nor `--all` is also `PZ0613`.
 | `--all` | List every code, one per line: code, area and name. | off |
 | `--json` | Print one JSON line, the [MCP envelope](#json-output). | off |
 
-With `--json`, `result` is `{"code","name","area","description"}` for one code and
-`{"codes":[...]}`, each entry with those four fields, for `--all`. This is what the MCP tool
-`pz_explain` returns. The full list is also on the [Error codes](/reference/error-codes/) page.
+Since pz 0.29.0 the answer ends with how to fix it, whether running again can help (`yes`, `no` or
+`depends`) and the code's page on this site:
+
+```console
+$ pz explain PZ0506
+PZ0506  BreakerOpen  (runtime)
+
+A node's owning source/sink instance CircuitBreaker is Open (or stayed Open through the executor gate's bounded MaxOpenWaits give-up) -- the connector was never invoked for this attempt.
+
+fix: Wait for the connector's circuit breaker to cool down, then `pz retry`; if it keeps opening, fix what the earlier connector failures point at.
+retryable: yes (running again with no change can succeed)
+docs: https://pipelinez.dev/errors/pz0506/
+```
+
+With `--json`, `result` is `{"code","name","area","description","fix","retryable","docsUrl"}` for
+one code and `{"codes":[...]}`, each entry with those fields, for `--all` (`fix`, `retryable` and
+`docsUrl` since pz 0.29.0). This is what the MCP tool `pz_explain` returns. The full list is also on
+the [Error codes](/reference/error-codes/) page, and every code has a page of its own.
 
 See also: [Error codes](/reference/error-codes/), [MCP contract](/reference/mcp-contract/).
 
