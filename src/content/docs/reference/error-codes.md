@@ -13,7 +13,13 @@ and the first fix; with `--log-format json` it stays one line, `error PZ####: <m
 none. See [Errors and warnings](/reference/cli/#errors-and-warnings).
 To look a code up from the terminal or from an agent, run [`pz explain <code>`](/reference/cli/#pz-explain)
 or call the MCP tool `pz_explain`; both read the same offline catalog (since pz 0.25.0), which
-carries a name, an area and a description for every code below.
+carries a name, an area and a description for every code below, and since pz 0.29.0 how to fix it
+and whether running again can help.
+
+Every code has a page of its own at `/errors/pz####/` (for example [PZ0501](/errors/pz0501/)),
+generated from that catalog: the description, the fix and the retry verdict. A run failure links
+its page in the `docsUrl` of its [diagnostic](/reference/events/#failure-diagnostics), and the
+terminal prints it under the failed node.
 
 ## 01xx: Loading
 
@@ -250,6 +256,7 @@ maintenance.
 | `PZ0549` | StateSchemaNotCurrent | `pz test` refused a SQL Server state store whose schema is older than this pz, or not created yet. A test changes nothing outside its own run, so it never creates or migrates the schema; `pz run` once with this pz does. | `pz test` |
 | `PZ0550` | SandboxRequestInvalid | A sandbox run was asked for something it cannot do: a `--slice` outside 1 to 100000, a retry (a sandbox is never retried), a comparison without data access, or a project whose engine settings the sandbox sink cannot honour. | `pz run --sandbox`, `pz_run` |
 | `PZ0551` | SandboxEscape | A sandbox run reached a sink write that was not redirected to the sandbox database. The node fails before the connector is opened, so nothing real was written. A pz defect, not a project error: report it with the run id. | `pz run --sandbox`, `pz_run` |
+| `PZ0552` | RetryRunSuperseded | `pz retry --run <id>` named a run that is not the newest, and a newer run already ran again some of the nodes it would run. Retry the newest run, or run the flow again with `pz run`. | `pz retry --run`, `pz_retry` |
 
 ## 06xx: MCP
 
