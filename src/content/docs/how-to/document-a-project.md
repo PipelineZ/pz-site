@@ -155,11 +155,12 @@ invalidates no retry reuse and no watermark. A project with none declared behave
 `pz preview` and `pz staging query` show the values. `redact: true` stays absolute and hides the column from
 everyone.
 
-The limit: run-time masking covers the columns you mark `pii`, not columns derived from them. If
-`orders_enriched.email` computes from `raw.customers.email`, marking the source does not mask the pipeline's
-column. The analysed manifest, which the library's `PzHost.Analyze` returns, lists such columns as
+Since pz 0.30.0 a mark applies across the project by column name: marking `raw.customers.email` also masks
+an `email` column that passes through `orders_enriched` unmarked. The limit: masking follows names, not
+lineage. If `orders_enriched.contact` computes from `raw.customers.email`, marking the source does not mask the
+renamed column. The analysed manifest, which the library's `PzHost.Analyze` returns, lists such columns as
 `inheritedPii` so you can find them, but nothing masks them at run time. Mark every column that holds
-personal data, in every node that outputs it.
+personal data under a new name, in the node that renames it.
 
 ## Where intent shows
 
