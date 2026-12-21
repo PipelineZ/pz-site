@@ -15,7 +15,7 @@ you need an exact flag or default. For the narrative version of how a run procee
 |---|---|
 | `pz init` | Scaffold a new project from a built-in template. |
 | `pz validate` | Check config and SQL without running anything. |
-| `pz compile` | Render pipelines and build the DAG, without running anything. |
+| `pz compile` | Render pipelines and build the DAG, without running anything; with node names, print the SQL each will run. |
 | `pz plan` | Show the execution strategy the engine would use for each node. |
 | `pz run` | Execute a flow end to end: read, transform, check, write. With `--sandbox`, change nothing real and report what a run would do. |
 | `pz test` | Run data checks and their required ancestors, without writing to sinks or changing state. |
@@ -117,6 +117,7 @@ $ pz validate --connect
 | `--no-lock-check` | Skip `pz.lock.json` drift verification against `project.yml`. | off |
 | `--show-fixes` | Under each error, list every fix it offers (the first one prints without this flag). The edits themselves are in `--json`. | off |
 | `--fix` | Apply every fix that needs no choice (the error offers one fix, and that fix is one edit), then validate again and report what is left. Prints a `fixed <file>:<line>:<col>: <title> (<code>)` line per fix. | off |
+| `--overlay <file\|->` | Read unsaved editor buffers over the project, from a JSON file or `-` for stdin (pz 0.30.0). Nothing is written. See [Unsaved buffers](#unsaved-buffers---overlay). | none. Not with `--fix` or `--connect` (`PZ0619`). |
 | `--json` | Print one JSON line, the [MCP envelope](#json-output), instead of text. | off |
 
 See also: [Apply a fix from a diagnostic](/how-to/apply-a-fix-from-a-diagnostic/), [Validation and errors](/concepts/validation-and-errors/), [Error codes](/reference/error-codes/).
@@ -124,18 +125,37 @@ See also: [Apply a fix from a diagnostic](/how-to/apply-a-fix-from-a-diagnostic/
 ## pz compile
 
 Render pipelines, build the DAG, and write `.pz/target` artifacts. Does not execute anything.
+With node names (pz 0.30.0), print the SQL each node will run instead, and write nothing.
 
 ```console
 $ pz compile
+$ pz compile orders_enriched raw.orders
 ```
 
 | Option | Meaning | Default |
 |---|---|---|
+| `<node>...` | Print the SQL these nodes will run: a canonical name such as `raw.orders`, or an internal node name. An unknown name is `PZ0210`, with the nearest name as a hint. | none |
 | `--project <project>` | Project directory. | current directory |
 | `--vars <vars>` | JSON object of var overrides. | none |
-| `--select <select>` | dbt-style node selector restricting which nodes are processed. | none |
+| `--select <select>` | dbt-style node selector restricting which nodes are processed. Not together with node names (`PZ0216`). | none |
 | `--show-fixes` | Under each error, list every fix it offers (the first one prints without this flag). The edits themselves are in `--json`. | off |
+| `--overlay <file\|->` | Read unsaved editor buffers over the project, from a JSON file or `-` for stdin (pz 0.30.0). Nothing is written. See [Unsaved buffers](#unsaved-buffers---overlay). | none |
 | `--json` | Print one JSON line, the [MCP envelope](#json-output), instead of text. | off |
+
+With node names, pz compiles the project with every `env()` and `${NAME}` rendered as the placeholder
+`pzvar_NAME`, never its value, and prints each node as a `-- <canonical name> (<kind>, <file>)` header
+followed by its SQL:
+
+- a pipeline: its rendered SQL, with a `watermark()` shown as `'<watermark connection.entity>'`, the
+  value a run reads from state;
+- a check: the statement that counts its violations (the check fails when the count is above zero);
+- a source load or sink write: no SQL, since it moves data through a connector; a note says what it
+  reads or writes.
+
+With `--json`, `result` is `{"nodes":[{"id","name","label","kind","file","sql","verbatim","note"}],"notices":[...]}`.
+`kind` is `source_load`, `pipeline`, `check` or `sink_write`; `sql` is null for a source load or sink
+write; `verbatim` is true when a pipeline's SQL is its file rendered line for line, so a line of `sql`
+is the same line of `file`.
 
 See also: [Apply a fix from a diagnostic](/how-to/apply-a-fix-from-a-diagnostic/), [How a run works](/concepts/how-a-run-works/).
 
@@ -168,6 +188,7 @@ rows, not the size of the source.
 | `--all` | Select the whole project. Required for bare `pz run` when the project has 2+ independent flows. | — |
 | `--no-lock-check` | Skip `pz.lock.json` drift verification against `project.yml`. | off |
 | `--full-refresh` | Plan the effects of `pz run --full-refresh`, so the hash to approve matches that run (pz 0.27.0). | off |
+| `--overlay <file\|->` | Read unsaved editor buffers over the project, from a JSON file or `-` for stdin (pz 0.30.0). Nothing is written. See [Unsaved buffers](#unsaved-buffers---overlay). | none. `plan.json` is not written. |
 | `--json` | Print one JSON line, the [MCP envelope](#json-output), instead of text. | off |
 
 From pz 0.27.0 every plan carries the effects a run of the selection would have (`effects`) and their hash
@@ -309,7 +330,11 @@ $ pz ls --select +orders_enriched
 | `--project <project>` | Project directory. | current directory |
 | `--vars <vars>` | JSON object of var overrides. | none |
 | `--select <select>` | dbt-style node selector restricting which nodes are processed. | none |
+| `--overlay <file\|->` | Read unsaved editor buffers over the project, from a JSON file or `-` for stdin (pz 0.30.0). Nothing is written. See [Unsaved buffers](#unsaved-buffers---overlay). | none |
 | `--json` | Print one JSON line, the [MCP envelope](#json-output), instead of text. | off |
+
+Since pz 0.30.0 the text output's `name` column shows each node's canonical name (`raw.orders`); see
+[Selecting nodes](/concepts/selecting-nodes/#canonical-names).
 
 With `--json`, `result` is `{"nodes":[{"id","name","kind","dependsOn","tags","file"}]}`, in the same
 topological order as the text output. `kind` is spelled as in `pz_compile` (`SourceLoad`, `Pipeline`,
@@ -688,8 +713,10 @@ $ pz lsp --log /tmp/pz-lsp.log
 |---|---|---|
 | `--log <file>` | Append the server's own log lines to this file instead of stderr. | stderr |
 
-The server provides diagnostics on open and save, quick fixes, hover and completion. It reads saved
-files, so diagnostics follow the last save. See [Set up your editor](/how-to/set-up-your-editor/) for what
+The server provides diagnostics, quick fixes, hover, completion and, since pz 0.30.0, go to
+definition (a `ref()` to the pipeline's file, a `source()` or `sink()` to the entity in
+`connections.yml`). Since 0.30.0 diagnostics follow what you type: the server analyses the open
+buffers laid over the saved project, 300 ms after you stop typing, as [`--overlay`](#unsaved-buffers---overlay) does. See [Set up your editor](/how-to/set-up-your-editor/) for what
 each feature does and how to attach the server in VS Code, Neovim and Helix.
 
 ## pz approve
@@ -1066,6 +1093,40 @@ Install per shell:
 | fish | `pz completion fish > ~/.config/fish/completions/pz.fish` |
 | pwsh | Add `pz completion pwsh \| Out-String \| Invoke-Expression` to `$PROFILE`. |
 
+## Unsaved buffers (`--overlay`)
+
+New in pz 0.30.0. `pz validate`, `pz compile`, `pz ls` and `pz plan` take `--overlay <file|->`: the
+buffers an editor holds, laid over the project on disk, so an editor or a web IDE can check text
+before it is saved. The wire format is one JSON object:
+
+```json
+{"files":[
+  {"path":"pipelines/orders.sql","content":"select ..."},
+  {"path":"pipelines/old.sql","content":null}
+]}
+```
+
+`path` is project-relative (`/` or `\`); `content: null` reads the file as deleted. pz refuses
+(`PZ0619`) before reading anything: malformed JSON, an absolute path, a `..` or `.` segment, a
+segment that starts with `.` (so nothing under `.pz` or `.git`), an extension other than `.yml`,
+`.yaml`, `.sql` or `.md`, a path listed twice, more than 1000 files, a file over 1 MiB or more than
+16 MiB in all.
+
+An overlay changes what SQL is compiled and shown, never how pz behaves:
+
+- Nothing is written: no `.pz/target` manifest, no `plan.json`, no fix applied.
+- `env()` and `${NAME}` in the buffers render as the placeholder `pzvar_NAME`, never a value from
+  this machine.
+- `extensions:`, `connectors:` and `state:` come from the saved `project.yml`, and policy from the
+  saved `policy.yml`. An unsaved change to them is reported as a notice and takes effect when saved.
+- Buffer SQL is bound with DuckDB's external access off, so it cannot read files or URLs, and no
+  extension is installed.
+- A buffer may not loop, assign, define functions or capture (`{{ for }}`, `{{ x = ... }}`), and its
+  rendering is bounded in time and size: none of these is part of the pz template language.
+
+`pz run`, `pz test`, `pz retry`, `pz preview`, `pz restore`, connector listing, and `pz validate`
+with `--fix` or `--connect` read the saved project only and refuse an overlay with `PZ0619`.
+
 ## Exit codes
 
 | Code | Meaning |
@@ -1119,6 +1180,11 @@ on one line instead: `error PZ####: <message> (<file>:<line>), hint: <hint>` and
 `--log-format json`, which emits NDJSON: one JSON object per run event on stdout, instead of the
 human-readable renderer. Both formats describe the same underlying event stream; the contract
 for each event's shape is in [Run events](/reference/events/).
+
+In text output each node prints under its canonical name. A `severity: warn` check that found
+violations prints as succeeded with a `warning:` line under it, and a sink write a failed blocking
+check held back prints as `skip <sink> (blocked by <check>)` (pz 0.30.0; see
+[Checks](/concepts/checks/#blocking-checks)).
 
 ### JSON output
 
