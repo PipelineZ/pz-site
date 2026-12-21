@@ -366,7 +366,11 @@ See also: [How a run works](/concepts/how-a-run-works/).
 ## pz preview
 
 Show a small sample of one source or pipeline node: from a finished run's staging, or computed
-fresh from the current project. Columns marked `redact: true` show `•••` in every row.
+fresh from the current project. Columns marked `redact: true` show `•••` in every row. Since pz
+0.30.0 a mark applies across the project: a column marked on any node (a source, an entity, an
+ephemeral pipeline) shows `•••` wherever a column of that name appears, also where it passes
+through a pipeline that does not mark it. With `--actor agent`, columns marked `pii: true` are
+masked too, as `pz_preview` masks them.
 
 ```console
 $ pz preview stg_customers --run 20260902T094011003Z-7c2a
@@ -379,7 +383,12 @@ Give exactly one of three modes:
 - `--run <id>` reads `.pz/runs/<id>/staging.duckdb` under the project directory, read-only.
 - `--run-dir <path>` reads a run directory directly. It needs no project files: `pz run` and
   `pz retry` record in the run's `staging.duckdb` which relation holds each node and which
-  columns are marked, so a copied run directory is enough.
+  columns are marked, so a copied run directory is enough. A run directory that lies under a
+  project's `.pz/runs` (symlinks resolved) belongs to that project and is treated like `--run`.
+  A copied run directory that no project owns is refused with `--actor agent`.
+- With `--run`, or a run directory a project owns, what the project marks now applies on top of
+  what the run recorded. While the project does not compile, which columns are marked cannot be
+  settled and the preview is refused (`PZ0537`).
 - `--fresh` compiles the current project and runs the node and its ancestors in a throwaway
   in-memory DuckDB, reading at most `--slice` rows from each source.
 
