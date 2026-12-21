@@ -188,7 +188,6 @@ rows, not the size of the source.
 | `--all` | Select the whole project. Required for bare `pz run` when the project has 2+ independent flows. | — |
 | `--no-lock-check` | Skip `pz.lock.json` drift verification against `project.yml`. | off |
 | `--full-refresh` | Plan the effects of `pz run --full-refresh`, so the hash to approve matches that run (pz 0.27.0). | off |
-| `--overlay <file\|->` | Read unsaved editor buffers over the project, from a JSON file or `-` for stdin (pz 0.30.0). Nothing is written. See [Unsaved buffers](#unsaved-buffers---overlay). | none. `plan.json` is not written. |
 | `--json` | Print one JSON line, the [MCP envelope](#json-output), instead of text. | off |
 
 From pz 0.27.0 every plan carries the effects a run of the selection would have (`effects`) and their hash
@@ -1095,7 +1094,7 @@ Install per shell:
 
 ## Unsaved buffers (`--overlay`)
 
-New in pz 0.30.0. `pz validate`, `pz compile`, `pz ls` and `pz plan` take `--overlay <file|->`: the
+New in pz 0.30.0. `pz validate`, `pz compile` and `pz ls` take `--overlay <file|->`: the
 buffers an editor holds, laid over the project on disk, so an editor or a web IDE can check text
 before it is saved. The wire format is one JSON object:
 
@@ -1114,7 +1113,9 @@ segment that starts with `.` (so nothing under `.pz` or `.git`), an extension ot
 
 An overlay changes what SQL is compiled and shown, never how pz behaves:
 
-- Nothing is written: no `.pz/target` manifest, no `plan.json`, no fix applied.
+- Nothing is written: no `.pz/target` manifest, no fix applied.
+- No connector sees the buffers: `pz validate --overlay` skips the connectors' own checks of connection
+  and entity settings (a notice says so) and still dry-compiles the SQL; those checks run on save.
 - `env()` and `${NAME}` in the buffers render as the placeholder `pzvar_NAME`, never a value from
   this machine.
 - `extensions:`, `connectors:` and `state:` come from the saved `project.yml`, and policy from the
@@ -1124,8 +1125,9 @@ An overlay changes what SQL is compiled and shown, never how pz behaves:
 - A buffer may not loop, assign, define functions or capture (`{{ for }}`, `{{ x = ... }}`), and its
   rendering is bounded in time and size: none of these is part of the pz template language.
 
-`pz run`, `pz test`, `pz retry`, `pz preview`, `pz restore`, connector listing, and `pz validate`
-with `--fix` or `--connect` read the saved project only and refuse an overlay with `PZ0619`.
+`pz run`, `pz test`, `pz retry`, `pz plan` (which opens connectors), `pz preview`, `pz restore`,
+connector listing, and `pz validate` with `--fix` or `--connect` read the saved project only and refuse
+an overlay with `PZ0619`.
 
 ## Exit codes
 

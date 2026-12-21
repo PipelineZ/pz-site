@@ -36,7 +36,7 @@ against the connector's own option schema. Any value may be a `${VAR}` reference
 
 ## Check unsaved buffers with `--overlay`
 
-`pz validate`, `pz compile`, `pz ls` and `pz plan` read the editor's buffers over the project on disk
+`pz validate`, `pz compile` and `pz ls` read the editor's buffers over the project on disk
 when given `--overlay`, a JSON file or `-` for stdin:
 
 ```console

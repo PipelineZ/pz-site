@@ -134,6 +134,13 @@ checks:
   - not_null: { columns: [id], sample_values: false }
 ```
 
+From pz 0.30.0 a sample shows less while masking is in use. When the project marks any column
+`redact: true` or `pii: true`, or `policy.yml` has any `hide_columns` rule (for any environment or
+actor), a sample shows a value only for a column the check names directly that is top-level, of a
+scalar type (numbers, text, boolean, dates, times, intervals, UUIDs) and not withheld; every other
+column reads `•••`. A `custom_sql` check's sample is dropped (`samples withheld`), since its SQL can
+rename any column, and a `freshness` check on a withheld column does not print its latest value.
+
 ### Exit code
 
 `pz run` and `pz test` exit `1` when any node fails, a failing check included, alongside a
