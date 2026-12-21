@@ -138,8 +138,12 @@ From pz 0.30.0 the tool also withholds every `pii: true` column, including one m
 site, and every column a `policy.yml` `hide_columns` rule hides. A profile records the columns its node marked
 when the run compiled (`marked` in `run_results.json`), and the tool withholds those as well as what is
 marked now. It answers with counts only when it cannot tell: the profile was written before pz 0.30.0, the
-node is no longer in the project, or the project does not compile at the moment. `pz profile` applies
-`hide_columns` too.
+node is no longer in the project, or the project does not compile at the moment. A column marked anywhere in
+the project is withheld on every node, since it can pass through a pipeline that does not mark it again.
+
+`pz profile` applies `hide_columns` and withholds a column marked `redact: true` since the run, with the same
+counts-only answer when it cannot tell. A column any `hide_columns` rule hides keeps its counts only in
+`run_results.json`.
 
 ## Verify
 
