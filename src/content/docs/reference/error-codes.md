@@ -54,6 +54,7 @@ Raised while reading `project.yml`, `connections.yml`, and `pipelines/`, before 
 | `PZ0135` | YamlExtensionIgnored | A `*.yaml` file sits where pz only ever looks for `*.yml`, so it is never loaded. A warning, not an error. | Loading a project |
 | `PZ0136` | InvalidIdentifierName | A pipeline's file stem, or a connection name, is not a legal unquoted DuckDB identifier, or a connection name contains `__`. | Loading connections.yml, loading pipelines |
 | `PZ0137` | UnsupportedOptionValue | A `source()`/`sink()` kwarg, or a YAML read/write option, holds a value that cannot be hashed into a node's content-addressed id. | Compiling the DAG |
+| `PZ0138` | VarTypeInvalid | A typed var is wrong: an unknown `type`, a missing `default`, `options` that are not a list or read the environment, or a default or `--vars` value that is not of the declared type or not one of its `options` (pz 0.30.0). A string that spells a value of the type is accepted. | Loading `project.yml`, `--vars` |
 
 ## 02xx: Semantic
 
@@ -284,6 +285,7 @@ table.
 | `PZ0616` | ServeListenRefused | `pz serve --http` was asked to listen on an address that is not loopback with no bearer token configured, so it refused to start (pz 0.27.0). Set `PZ_SERVE_TOKEN` or pass `--token-file`, or listen on `127.0.0.1`. | `pz serve` |
 | `PZ0617` | ServeRequestRefused | A request to `pz serve --http` was refused before any tool ran: the bearer token is missing or wrong (HTTP 401), the `Origin` is not allowed, or the `Host` is not a loopback name on a loopback listener (HTTP 403). The body is an envelope with this code and names which check failed, never the token. Send `Authorization: Bearer <token>`, or list the origin with `--allow-origin`. | `pz serve` over HTTP |
 | `PZ0618` | UsageInvalid | The command line itself is wrong: an option the verb does not have, a command pz does not know, a missing or extra argument, or an option value outside what it accepts. Every verb reports it the same way and exits `2`. Run `pz <verb> --help` for its arguments and options, or `pz --help` for the commands. | every verb |
+| `PZ0619` | OverlayRefused | Unsaved editor buffers (`--overlay`) were refused: malformed JSON, a path outside the project or not a project file, over the size limits, or given to a verb that reads the saved project only (run, test, retry, preview, restore, `validate --fix`/`--connect`) (pz 0.30.0). | `--overlay`, every verb that refuses one |
 | `PZ0630` | LineageNodeUnknown | `pz lineage` or `pz_lineage` was given a node that is not in the project. The hint names the nearest node when one is a single edit away. | `pz lineage`, `pz_lineage` |
 | `PZ0631` | LineageColumnUnknown | `pz lineage` or `pz_lineage` named a column the node does not produce. The message lists the node's columns. A node whose output schema could not be bound has no column list to check against. | `pz lineage`, `pz_lineage` |
 | `PZ0632` | LineageArgumentInvalid | `pz lineage` or `pz_lineage` was given arguments that cannot be combined or read: both `--upstream` and `--downstream`, an unknown `direction`, or a negative `depth`. | `pz lineage`, `pz_lineage` |
