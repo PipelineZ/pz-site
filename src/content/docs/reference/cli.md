@@ -384,7 +384,8 @@ Give exactly one of three modes:
 - `--run-dir <path>` reads a run directory directly. It needs no project files: `pz run` and
   `pz retry` record in the run's `staging.duckdb` which relation holds each node and which
   columns are marked, so a copied run directory is enough. A run directory that lies under a
-  project's `.pz/runs` (symlinks resolved) belongs to that project and is treated like `--run`.
+  project's `.pz/runs` (symlinks resolved) belongs to that project and is treated like `--run`:
+  its policy and marks apply, and a `--project` that names a different project is refused.
   A copied run directory that no project owns is refused with `--actor agent`.
 - With `--run`, or a run directory a project owns, what the project marks now applies on top of
   what the run recorded. While the project does not compile, which columns are marked cannot be
