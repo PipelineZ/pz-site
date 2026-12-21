@@ -44,6 +44,20 @@ the whole [flow](/concepts/key-concepts/) through it. This is the closure `pz ru
 uses; it does not accept wildcards or tags, only exact node names. `pz ls` prints every node's
 name in the `name` column, so it doubles as the lookup table.
 
+### Canonical names
+
+Since pz 0.30.0 every node also has a canonical name, its label: what the author wrote. A source
+load is `<connection>.<entity>` (`raw.orders`, as `source('raw', 'orders')` reads it), a sink write
+is `<connection>.<entity>`, a pipeline is its file name, and a check is `<pipeline>:<type>(<columns>)`
+(`orders_enriched:not_null(id,email)`). The internal name (`src_raw__orders`,
+`check_orders_enriched_not_null_id_email`) stays the node's id, the staging table, and the key of run
+artifacts and retry, and it still works everywhere.
+
+Every verb that takes a node accepts either name: `pz run raw.orders`, `pz preview raw.orders`,
+`pz compile raw.orders`, and an exact canonical name in `--select`. An exact internal name wins
+when both match, so a name that worked before still means the same node. Console output, `pz ls`,
+`run_results.json` and the events show the canonical name (`label`) next to the internal one.
+
 <figure class="dgm">
   <fastdraw-diagram src="/diagrams/concepts/selecting-nodes.fdraw">
     <a href="/diagrams/concepts/selecting-nodes.png">

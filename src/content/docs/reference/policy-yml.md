@@ -51,7 +51,8 @@ Every key is optional. An absent key is "no restriction", so `agent: { run: sand
 
 `connections.read`, `connections.write` and `hide_columns` take lists of non-empty strings. `*` matches any run
 of characters, including none, and nothing else is special. Matching is case-sensitive and is on the whole
-name: `raw` matches only `raw`, `raw*` matches `raw` and `raw_eu`. An empty list matches nothing, so `write: []`
+name: `raw` matches only `raw`, `raw*` matches `raw` and `raw_eu`. `hide_columns` also matches folded and ignoring
+case; see [`hide_columns`](#hide_columns). An empty list matches nothing, so `write: []`
 forbids every write; leave the key out to allow all.
 
 ### `approval` strategies
@@ -71,9 +72,13 @@ it needs no approval. A sandbox run never needs approval.
 
 ### `hide_columns`
 
-Each pattern is `<entity>.<column>`, matched against both a node's name and, for a source node
-(`src_<connection>__<entity>`), the bare entity name. `customers.email` hides `email` of the `customers` entity;
-`*.email` hides it everywhere. A hidden column is shown as `•••` in `pz preview` and `pz_preview` and in sandbox sample rows. A
+Each pattern is `<entity>.<column>`, matched against every name of a relation: the node's internal name, its
+canonical name (`crm.customers` for the source node `src_crm__customers`, pz 0.30.0) and, for a source node, the
+bare entity name. A column is hidden when any pattern matches any of these names. Patterns are also compared folded
+(every character other than a letter, digit, `_` or `*` read as `_`) and ignoring case, since DuckDB identifiers
+ignore case: `crm.dbo.customers.email` hides `email` of the entity `dbo.customers` and `Customers.Email` too. Folding
+can hide more than the pattern names (`orders.*` also hides `orders_daily`); it never hides less.
+`customers.email` hides `email` of the `customers` entity; `*.email` hides it everywhere. A hidden column is shown as `•••` in `pz preview` and `pz_preview` and in sandbox sample rows. A
 staging query cannot be masked, because a query can rename, join and compute, so `pz staging query` and
 `pz_staging_query` are refused (`PZ0626`) over a run whose staged tables hold a hidden column.
 

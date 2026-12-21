@@ -64,6 +64,23 @@ A check entry that is not a mapping, that carries more than one key, or whose ty
 of the six below, is `PZ0113`. `column`/`columns` and `sample_values` are reserved: they never
 count as an unknown option for any check type.
 
+Every check type also takes two keys in its dict form (pz 0.30.0). Neither changes the check's
+name or id:
+
+| Key | Values | Default | Meaning |
+|---|---|---|---|
+| `severity` | `error`\|`warn` | `error` | `warn`: violations make the check succeed with a `warning` instead of failing. |
+| `blocks` | `sink`\|`none` | `engine.check_blocks` (`none`) | `sink`: a failure skips every sink write downstream of this pipeline, with `blockedBy` naming the check. |
+
+```yaml
+checks:
+  - not_null: { columns: [id], blocks: sink }
+  - accepted_values: { column: status, values: [shipped, returned], severity: warn }
+```
+
+`severity: warn` together with `blocks: sink` is `PZ0113`: a warning never holds data back. See
+[Checks](/concepts/checks/#blocking-checks).
+
 ### `not_null` / `unique`
 
 | Key | Type | Default | Meaning |
@@ -178,7 +195,7 @@ checks:
 |---|---|
 | [`PZ0101`](/reference/error-codes/) | The sidecar file is not valid YAML, or its top level is not a mapping. Also a `columns:` that is not a list, an entry with no `name`, a key other than `name`/`redact`, a `redact` that is not `true`/`false`, or a name repeated ignoring case. |
 | [`PZ0111`](/reference/error-codes/) | `pipeline:` names a pipeline no `.sql` file defines. |
-| [`PZ0113`](/reference/error-codes/) | A check entry is malformed: not a single-key mapping, an unknown type, a missing or malformed per-type option, or an unrecognized option key. |
+| [`PZ0113`](/reference/error-codes/) | A check entry is malformed: not a single-key mapping, an unknown type, a missing or malformed per-type option, an unrecognized option key, a `severity` other than `error`/`warn`, a `blocks` other than `sink`/`none`, or `severity: warn` with `blocks: sink`. |
 | [`PZ0205`](/reference/error-codes/) | An ephemeral pipeline declares checks. |
 | [`PZ0403`](/reference/error-codes/) | A warning: `columns:` marks a column the pipeline does not output. |
 

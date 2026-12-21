@@ -234,5 +234,5 @@ before you run `pz run <name>` or write a `--select` expression.
   read, and fixes a broken `ref()`.
 - [Key concepts](/concepts/key-concepts/): the vocabulary behind connection, entity, pipeline,
   and node.
-- [Checks](/concepts/checks/): the six check types and why they don't block a sink write.
+- [Checks](/concepts/checks/): the six check types, warn checks, and checks that block a sink write.
 - [CLI reference](/reference/cli/): every flag and the exit code table for the commands above.
