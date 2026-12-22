@@ -493,7 +493,9 @@ returned  1  42.0
 - **Rows come in the query's own order.** With more rows than `--limit`, the first `--limit` are
   printed and the output says so (`truncated` in JSON).
 - **`redact: true` marks do not apply.** A query can join, rename and compute columns, so there is
-  no node column to attach a mark to.
+  no node column to attach a mark to. Since pz 0.30.0 an agent (`--actor agent` or
+  `PZ_ACTOR=agent`) is refused (`PZ0612`) before any SQL runs while any column is marked
+  anywhere in the project, as `pz_staging_query` refuses it.
 - `select * from duckdb_tables()` lists what the run staged.
 
 With `--json`, stdout is exactly one object, with its fields in this order:
@@ -627,6 +629,7 @@ $ pz profile 20261201T081500Z-3f9a stg_orders --recompute --json
 | `--project <project>` | Project directory. | current directory |
 | `--history <n>` | Also list the node's profile in this many earlier runs, 0 to 50, with the row-count change against the previous run. | `0` |
 | `--recompute` | Compute a fresh `full` profile from the run's retained `staging.duckdb`. This scans the table again, so it needs the run's staging to still exist (see `pz clean`). | off |
+| `--env <name>`, `--actor <human\|agent>` | The policy scope (since 0.30.0): an agent is shown no value of a `pii: true` column. | `PZ_ENV`, `PZ_ACTOR` |
 | `--json` | Print one JSON object instead of a table. | off |
 
 A run, node, recorded profile or column that does not exist is `PZ0370` (exit `2`). A `--history`
