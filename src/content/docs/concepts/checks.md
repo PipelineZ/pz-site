@@ -141,6 +141,53 @@ scalar type (numbers, text, boolean, dates, times, intervals, UUIDs) and not wit
 column reads `•••`. A `custom_sql` check's sample is dropped (`samples withheld`), since its SQL can
 rename any column, and a `freshness` check on a withheld column does not print its latest value.
 
+### What a check reports
+
+From pz 0.31.0 every check that runs records what it measured, on a pass as well as a fail, so a
+tool reading the run can trend data quality instead of only counting failures. The record is
+`observed` on the check's node in `run_results.json` and on its `node_completed` event:
+
+| Check | `metric` | `value` | `bound` |
+|---|---|---|---|
+| `not_null` | `null_rows` | rows where any listed column is null | `{ max: 0 }` |
+| `unique` | `duplicate_keys` | key groups with more than one row | `{ max: 0 }` |
+| `row_count` | `row_count` | the rows | the declared `min` and `max` |
+| `freshness` | `age_seconds` | the run's time minus the newest value | `{ max: <max_age in seconds> }` |
+| `accepted_values` | `unexpected_rows` | non-null rows outside the list | `{ max: 0 }` |
+| `custom_sql` | `violating_rows` | rows the query returned | `{ max: 0 }` |
+
+`passed` is the check's verdict (a `severity: warn` check can succeed with `passed: false`), `rows`
+is the size of the checked relation, and a `freshness` check also records `latest`, the newest
+value. For an incremental pipeline the checked relation is this run's slice, not the whole table.
+
+A value read from a cell (a freshness check's `latest` and age) is withheld, `withheld: "marked"`,
+when its column is marked `redact: true` or `pii: true` anywhere in the project, under any name, or
+hidden by any `hide_columns` rule. Counts are never withheld. An agent reading the run through the
+MCP server gets counts only while the project marks or hides any column, as with profiles: a
+check's failure message is replaced by the counts it measured, in run envelopes and in a sandbox
+change report, and a failing freshness check does not print its newest value.
+
+### Data as of
+
+A sink can record how fresh the data it wrote is: `dataAsOf` on its node, with the newest value of
+its event-time column (`max`), the rows written, the rows with no event time (`nulls`) and the write
+strategy. For a `replace` sink the table's data is as of that run's `max`; for `append` and `merge`
+it is the greatest `max` over its runs.
+
+The event-time column is, in order: the column marked `event_time: true` on the sink entity in
+`connections.yml` or on the written pipeline's `columns:` (`source: declared`); else the column of
+a `freshness` check on the written pipeline (`freshness_check`); else, when the pipeline has no
+freshness check, the one incremental cursor or declared event time upstream of it (`upstream`).
+Only a date or timestamp column gives a value; a naive timestamp is read as UTC. Two declared
+event-time columns for one sink are refused (`PZ0150`). The same masking applies: `max` is
+withheld for a marked or hidden column.
+
+```yaml title="pipelines/configs/orders_current.yml"
+pipeline: orders_current
+columns:
+  - { name: updated_at, event_time: true }
+```
+
 ### Exit code
 
 `pz run` and `pz test` exit `1` when any node fails, a failing check included, alongside a

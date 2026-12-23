@@ -58,6 +58,13 @@ entry per entity. **Sync state** is the same idea for connectors that track posi
 way, such as CDC. Both live under `.pz/state/`, and both advance only after every downstream
 write for that run has committed, never before.
 
+A cursor value is a row value. From pz 0.31.0, when the cursor column is marked `redact: true` or
+`pii: true` anywhere in the project, or hidden by any `hide_columns` rule, a run records its
+watermark without the value (`value: null, withheld: "marked"` in `run_results.json`), `--log-sql`
+shows a placeholder for it, and an agent's `pz_state` leaves values out while anything is marked.
+The stored watermark still advances, and `pz retry` still reuses the load. `pz state rollback
+--to-run` cannot target such a run (`PZ0514`): set the value with `pz state set` instead.
+
 ### Overlapping runs
 
 All three state backends, including the local one, allow overlapping runs of one project as long
