@@ -134,6 +134,10 @@ entity's declared contract lacks is warning `PZ0404`, naming the nearest column.
 node id, so editing it invalidates no retry reuse and no watermark. `pii: true` hides the column from AI actors
 only (see [Redacting columns](#redacting-columns)); `redact: true` hides it from everyone.
 
+An entry on a sink entity can also take `event_time: true` (pz 0.31.0): the column whose newest value each
+write records as the sink's `dataAsOf`, the date the written data is as of. One per entity and pipeline
+(`PZ0150`); see [Data as of](/concepts/checks/#data-as-of). It is intent too, so it changes no node id.
+
 An entity name that is empty, has an empty dotted segment, or contains whitespace is
 `PZ0344`. An entity block with neither `read:` nor `write:` is `PZ0101`.
 

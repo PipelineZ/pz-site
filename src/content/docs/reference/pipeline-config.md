@@ -160,6 +160,7 @@ columns:
 | `redact` | bool | `false` | `true` marks the column. |
 | `description` | text | none | What the column holds (pz 0.26.0). Documentation only. |
 | `pii` | bool | `false` | `true` hides the column from AI actors only (pz 0.26.0): `pz_preview` masks it and `pz_staging_query` refuses a run that has one (`PZ0612`). A person's CLI is unchanged. `redact` stays the absolute mark. |
+| `event_time` | bool | `false` | `true` makes this the event-time column of the sinks that write this pipeline (pz 0.31.0): each run records the newest value written as the sink's `dataAsOf`. One per pipeline (`PZ0150`). See [Data as of](/concepts/checks/#data-as-of). |
 
 No other key is accepted: a `type:` is refused (`PZ0101`), because types belong in a source's
 `columns:` contract, not here. Two entries whose names differ only in case are refused
