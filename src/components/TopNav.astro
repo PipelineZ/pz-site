@@ -76,7 +76,7 @@ const GITHUB_URL = 'https://github.com/PipelineZ/pz';
 	/* Nav labels borrow the display face the site title already uses. */
 	.pz-nav,
 	.pz-nav-mobile {
-		font-family: 'Geist Variable', var(--sl-font-system);
+		font-family: var(--__sl-font);
 	}
 
 	.pz-nav {
@@ -105,6 +105,13 @@ const GITHUB_URL = 'https://github.com/PipelineZ/pz';
 	}
 	.pz-nav-item[aria-current] {
 		color: var(--sl-color-text-accent);
+	}
+	/* Between the phone menu and a full desktop there is no room for every item, and the
+	   logo is what gets cut off. GitHub is also in the footer. */
+	@media (max-width: 62rem) {
+		.pz-nav-gh {
+			display: none;
+		}
 	}
 	.pz-nav-gh svg {
 		width: 1rem;
@@ -141,7 +148,7 @@ const GITHUB_URL = 'https://github.com/PipelineZ/pz';
 		padding: 0.7rem 0.75rem;
 		border-radius: 0.6rem;
 		background: var(--sl-color-accent);
-		color: #0d0d0d;
+		color: var(--pz-ink);
 		font-weight: 700;
 		text-decoration: none;
 	}

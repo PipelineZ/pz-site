@@ -1,6 +1,6 @@
 ---
 /**
- * The homepage's "Connects to what you already use" grid: every connector the docs list, the
+ * The homepage's "Connects to what you already use" lists: every connector the docs list, the
  * builtins (shipped inside the `pz` binary, one page each under /connectors/) first, then the
  * external `Pz.Connector.*` packages (one section each on /connectors/external/). Keep this list
  * in step with those pages when a connector is added or retired.
@@ -16,7 +16,7 @@
  */
 interface Connector {
 	name: string;
-	/** Short category shown under the name, not a sentence. */
+	/** What kind of system it is. Not shown; kept so the list can be regrouped. */
 	label: string;
 	/** Path under the site base, with its trailing slash or #anchor. */
 	href: string;
@@ -259,32 +259,103 @@ const CONNECTORS: Connector[] = [
 	},
 ];
 
+const TIERS = [
+	{ tier: 'builtin', title: 'Ships inside pz' },
+	{ tier: 'external', title: 'Installs as a package' },
+];
+
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 ---
 
-<ul class="pz-conn-grid">
-	{
-		CONNECTORS.map((c) => (
-			<li>
-				<a class="pz-conn" href={base + c.href}>
-					<span class="pz-conn-mark" style={c.badge ? `background:${c.badge}` : undefined}>
-						{c.markup ? (
-							<svg viewBox={c.viewBox} aria-hidden="true" set:html={c.markup} />
-						) : (
-							<svg viewBox={c.viewBox} aria-hidden="true">
-								<path fill={c.color} d={c.path} />
-							</svg>
-						)}
-					</span>
-					<span class="pz-conn-text">
-						<span class="pz-conn-name">{c.name}</span>
-						<span class="pz-conn-label">
-							{c.label}
-							{c.tier === 'external' && <span class="pz-conn-tier"> · package</span>}
-						</span>
-					</span>
-				</a>
-			</li>
-		))
+{
+	TIERS.map(({ tier, title }) => (
+		<section class="tier not-content">
+			<h3>{title}</h3>
+			<ul>
+				{CONNECTORS.filter((c) => c.tier === tier).map((c) => (
+					<li>
+						<a href={base + c.href}>
+							<span class="mark" style={c.badge ? `background:${c.badge}` : undefined}>
+								{c.markup ? (
+									<svg viewBox={c.viewBox} aria-hidden="true" set:html={c.markup} />
+								) : (
+									<svg viewBox={c.viewBox} aria-hidden="true">
+										<path fill={c.color} d={c.path} />
+									</svg>
+								)}
+							</span>
+							{c.name}
+						</a>
+					</li>
+				))}
+			</ul>
+		</section>
+	))
+}
+
+<style>
+	.tier {
+		display: grid;
+		gap: 1rem 3rem;
+		margin-top: 2.5rem;
 	}
-</ul>
+	h3 {
+		margin: 0;
+		font-size: 1.125rem;
+		font-weight: 600;
+		line-height: 1.4;
+		color: var(--sl-color-gray-2);
+	}
+	ul {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+		gap: 0.35rem 1rem;
+	}
+	a {
+		display: flex;
+		align-items: center;
+		gap: 0.7rem;
+		padding-block: 0.3rem;
+		font-size: 1.0625rem;
+		font-weight: 600;
+		color: var(--sl-color-white);
+		text-decoration: none;
+	}
+	a:hover {
+		text-decoration: underline;
+		text-decoration-thickness: 2px;
+		text-underline-offset: 0.25em;
+	}
+	.mark {
+		flex: none;
+		width: 2rem;
+		height: 2rem;
+		border-radius: 50%;
+		display: grid;
+		place-items: center;
+		color: var(--sl-color-gray-1);
+	}
+	.mark svg {
+		width: 1.45rem;
+		height: 1.45rem;
+	}
+	@media (min-width: 60rem) {
+		.tier {
+			grid-template-columns: 13rem minmax(0, 1fr);
+		}
+		h3 {
+			padding-top: 0.45rem;
+		}
+	}
+	@media (max-width: 28rem) {
+		ul {
+			grid-template-columns: 1fr 1fr;
+		}
+		a {
+			font-size: 1rem;
+		}
+	}
+</style>

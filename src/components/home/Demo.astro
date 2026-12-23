@@ -1,0 +1,527 @@
+---
+/**
+ * The homepage demo: pick a job the team needs every night, watch an agent and pz build it,
+ * approve it, then see it run on its own for three nights.
+ *
+ * It is a replay, not a live service. The pz side is output of pz 0.31.0 for these pipelines,
+ * run three times against a DuckDB file standing in for the shop (1,200 orders, 200 customers),
+ * with orders added and changed between runs, and one customer without an email before the
+ * third. The page names no scheduling tool on purpose: pz has none, any tool that can run a
+ * command works, and the exit codes shown are the real ones. policy.yml requires approval for agents. Lines are wrapped, hashes shortened, and
+ * notes and run paths left out. The agent's chat lines are written for the page.
+ *
+ * All steps are in the HTML, finished, so the page reads correctly without JavaScript. The
+ * script hides them and plays them back, and stops at the approval until someone clicks.
+ */
+type Line = ['ok' | 'FAIL' | 'skip' | '', string];
+interface Case {
+	/** Button label. */
+	job: string;
+	ask: string;
+	name: string;
+	/** The files the agent writes; `[[x]]` marks the spot it gets wrong at first. */
+	files: { path: string; text: string }[];
+	wrong: string;
+	right: string;
+	error: [string, string];
+	fixed: string;
+	passed: string;
+	sandbox: string;
+	tried: string;
+	hash: string;
+	until: string;
+	nights: Line[][];
+	/** What each night amounts to, and whether pz stopped it. */
+	history: { text: string; stopped?: boolean }[];
+	outcome: string;
+}
+
+const CASES: Case[] = [
+	{
+		job: 'Load new orders',
+		ask: 'Load new and changed orders into the warehouse every night. No duplicates.',
+		name: 'orders',
+		files: [
+			{
+				path: 'pipelines/orders.sql',
+				text: "INSERT INTO {{ sink('warehouse', 'orders',\n    strategy: 'merge'[[x]]) }}\nSELECT id, customer_id, amount, order_date, updated_at\nFROM {{ source('shop', 'orders') }}\nWHERE updated_at > {{ watermark('shop', 'orders') }}",
+			},
+		],
+		wrong: '',
+		right: ", keys: ['id']",
+		error: ['error PZ0209', "sink 'warehouse.orders' has strategy: 'merge'\nbut declares no keys"],
+		fixed: 'I didn’t say how to recognise an order that’s already there. Now it goes by id.',
+		passed: '1 pipelines, 2 connections checked',
+		sandbox: 'sink    warehouse.orders  merge on [id]\n          would write 100 rows (sliced)',
+		tried: 'I tried it on 100 orders. Each night it will pick up only what is new or changed since the night before.',
+		hash: 'sha256:9860bbb1…39b5',
+		until: '2026-12-24T22:44:40Z',
+		nights: [
+			[['ok', 'shop.orders 1200 rows 4ms'], ['ok', 'warehouse.orders 1200 rows 10ms']],
+			[['ok', 'shop.orders 49 rows 16ms'], ['ok', 'warehouse.orders 49 rows 10ms']],
+			[['ok', 'shop.orders 42 rows 17ms'], ['ok', 'warehouse.orders 42 rows 9ms']],
+		],
+		history: [{ text: '1,200 orders loaded' }, { text: '49 new or changed' }, { text: '42 new or changed' }],
+		outcome: 'After three nights the warehouse has all 1,285 orders, each of them once.',
+	},
+	{
+		job: 'Update the revenue report',
+		ask: 'Finance needs revenue by day and region, up to date every morning.',
+		name: 'daily_revenue',
+		files: [
+			{
+				path: 'pipelines/daily_revenue.sql',
+				text: "INSERT INTO {{ sink('warehouse', 'daily_revenue',\n    strategy: 'replace') }}\nSELECT o.order_date, c.region, sum([[x]]) AS revenue\nFROM {{ ref('stg_orders') }} AS o\nJOIN {{ source('shop', 'customers') }} AS c\n  ON c.id = o.customer_id\nGROUP BY o.order_date, c.region",
+			},
+		],
+		wrong: 'o.total',
+		right: 'o.amount',
+		error: ['error PZ0401', 'Binder Error: Table "o" does not have\na column named "total"'],
+		fixed: 'I guessed a column that isn’t there. The right one is amount. Fixed.',
+		passed: '2 pipelines, 2 connections checked',
+		sandbox: 'sink    warehouse.daily_revenue  replace\n          would write 20 rows (sliced)',
+		tried: 'I tried it on a sample. Each night it will rebuild the whole report, so late changes to old orders are counted too.',
+		hash: 'sha256:96175f6f…4136',
+		until: '2026-12-24T22:45:15Z',
+		nights: [
+			[['ok', 'shop.customers 200 rows 4ms'], ['ok', 'shop.orders 1200 rows 5ms'], ['ok', 'warehouse.daily_revenue 20 rows 2ms']],
+			[['ok', 'shop.customers 201 rows 5ms'], ['ok', 'shop.orders 1246 rows 5ms'], ['ok', 'warehouse.daily_revenue 24 rows 2ms']],
+			[['ok', 'shop.customers 202 rows 4ms'], ['ok', 'shop.orders 1285 rows 5ms'], ['ok', 'warehouse.daily_revenue 28 rows 2ms']],
+		],
+		history: [
+			{ text: '20 rows, from 1,200 orders' },
+			{ text: '24 rows, from 1,246 orders' },
+			{ text: '28 rows, from 1,285 orders' },
+		],
+		outcome: 'Finance opens the same table every morning, with yesterday already in it.',
+	},
+	{
+		job: 'Keep the customer list clean',
+		ask: 'Refresh the customer list every night, but never load one with a missing email.',
+		name: 'customers',
+		files: [
+			{
+				path: 'pipelines/customers.sql',
+				text: "INSERT INTO {{ sink('warehouse', 'customers',\n    strategy: 'replace') }}\nSELECT id, email, region\nFROM {{ source('shop', 'customers') }}",
+			},
+			{
+				path: 'pipelines/configs/customers.yml',
+				text: '[[x]]checks:\n  - not_null: { columns: [email], blocks: sink }\n  - unique: { columns: [id], blocks: sink }',
+			},
+		],
+		wrong: '',
+		right: 'pipeline: customers\n',
+		error: ['error PZ0111', "Sidecar config pipelines/configs/customers.yml\nreferences unknown pipeline ''"],
+		fixed: 'I wrote the checks but didn’t say which pipeline they belong to. Fixed.',
+		passed: '1 pipelines, 2 connections checked',
+		sandbox: 'sink    warehouse.customers  replace\n          would write 100 rows (sliced)',
+		tried: 'I tried it on 100 customers and both checks passed. If an email is ever missing, the load stops and the old list stays.',
+		hash: 'sha256:4c0d2981…be67',
+		until: '2026-12-24T22:44:55Z',
+		nights: [
+			[['ok', 'shop.customers 200 rows 2ms'], ['ok', 'customers:not_null(email) 0 rows 3ms'], ['ok', 'warehouse.customers 200 rows 2ms']],
+			[['ok', 'shop.customers 201 rows 2ms'], ['ok', 'customers:not_null(email) 0 rows 1ms'], ['ok', 'warehouse.customers 201 rows 3ms']],
+			[
+				['ok', 'shop.customers 202 rows 2ms'],
+				['FAIL', 'customers:not_null(email) 1 rows 7ms'],
+				['skip', 'warehouse.customers\n     (blocked by customers:not_null(email))'],
+			],
+		],
+		history: [
+			{ text: '200 customers loaded' },
+			{ text: '201 customers loaded' },
+			{ text: 'Stopped: 1 missing email', stopped: true },
+		],
+		outcome: 'On the third night pz stopped a bad load and told your scheduler. The warehouse still has the good list from the night before.',
+	},
+];
+---
+
+<div class="demo not-content" data-demo>
+	<div class="pick" role="group" aria-label="Pick a job">
+		{CASES.map((c, i) => (
+			<button type="button" data-pick={i} aria-pressed={i === 0 ? 'true' : 'false'}>{c.job}</button>
+		))}
+	</div>
+
+	{CASES.map((c, i) => (
+		<div class="stage" data-case={i} hidden={i !== 0}>
+			<div class="chat" data-pane aria-live="polite">
+				<p class="msg you" data-step="0"><span class="who">You</span>{c.ask}</p>
+				<p class="msg" data-step="1"><span class="who">Your agent</span>I’ll write the pipeline and check it with pz.</p>
+				<p class="msg" data-step="4"><span class="who">Your agent</span>{c.fixed}</p>
+				<p class="msg" data-step="7"><span class="who">Your agent</span>{c.tried}</p>
+				<div class="gate" data-step="7" data-gate>
+					<p><strong>Nothing has been written yet.</strong> Run it for real?</p>
+					<div class="btns">
+						<button type="button" class="yes" data-yes>Approve</button>
+						<button type="button" class="no" data-no>Not yet</button>
+					</div>
+				</div>
+				<p class="msg you" data-step="8"><span class="who">You</span>Approved.</p>
+				<p class="msg" data-step="10"><span class="who">Your agent</span>The first run worked. Have your scheduler call <code>pz run {c.name}</code> every night. It doesn’t need me for that.</p>
+				<div class="log" data-step="11">
+					<table>
+						<thead><tr><th scope="col">Night</th><th scope="col">What happened</th></tr></thead>
+						<tbody>
+							{c.history.map((h, n) => (
+								<tr data-step={n < 2 ? 11 : 12}><td>{n + 1}</td><td class:list={{ stopped: h.stopped }}>{h.text}</td></tr>
+							))}
+						</tbody>
+					</table>
+					<p data-step="12">{c.outcome}</p>
+				</div>
+				<p class="msg" data-no-msg hidden><span class="who">Your agent</span>Fine. Nothing was written, and your tables are as they were. The plan is here when you’re ready.</p>
+			</div>
+
+			<div class="term" data-pane tabindex="0" role="region" aria-label="What pz is doing">
+				{c.files.map((f) => {
+					const [before, after] = f.text.split('[[x]]');
+					return (
+						<div data-step="2">
+							<p class="file">{f.path}</p>
+							<pre class="sql">{before}{after !== undefined && <mark data-fix data-wrong={c.wrong} data-right={c.right}>{c.right}</mark>}{after}</pre>
+						</div>
+					);
+				})}
+				<pre data-step="3"><span class="dim">$</span> pz validate{'\n'}<span class="err">{c.error[0]}</span>: {c.error[1]}</pre>
+				<pre data-step="5"><span class="dim">$</span> pz validate{'\n'}<span class="ok">validation passed</span> ({c.passed})</pre>
+				<pre data-step="6"><span class="dim">$</span> pz run {c.name} --sandbox{'\n'}  {c.sandbox}</pre>
+				<pre data-step="8"><span class="dim">$</span> pz approve {c.hash}{'\n'}<span class="ok">approved</span> {c.hash}{'\n'}         until {c.until}</pre>
+				{c.nights.map((lines, n) => (
+					<Fragment>
+						{n === 1 && (
+							<p class="file later" data-step="10">Your scheduler, every night</p>
+						)}
+						<pre data-step={[9, 11, 12][n]}>{n > 0 && <><span class="dim">Night {n + 1}{'\n'}$</span> pz run {c.name}{'\n'}</>}{n === 0 && <span class="dim">First run{'\n'}</span>}{lines.map(([state, text], k) => <>{k > 0 && '\n'}<span class={state === 'ok' ? 'ok' : 'err'}>{state}</span> {text}</>)}{n > 0 && <>{'\n'}<span class="dim">exit code</span> {c.history[n].stopped ? 1 : 0}</>}</pre>
+					</Fragment>
+				))}
+			</div>
+		</div>
+	))}
+	<p class="source">A replay of real pz 0.31 runs on a small test shop. The agent’s messages are written for this page. In your own project you approve by typing <code>pz approve</code> in your terminal, and the agent can’t do that for you.</p>
+</div>
+
+<script>
+	const demo = document.querySelector<HTMLElement>('[data-demo]');
+	if (demo) {
+		const still = matchMedia('(prefers-reduced-motion: reduce)');
+		const picks = [...demo.querySelectorAll<HTMLButtonElement>('[data-pick]')];
+		const stages = [...demo.querySelectorAll<HTMLElement>('[data-case]')];
+		const GATE = 7;
+		const LAST = 12;
+		/** How long to stay on a step before the next one, in ms. Long enough to read it. */
+		const PAUSE = [700, 900, 1700, 1900, 1100, 1000, 1200, 0, 900, 1100, 1900, 1600, 0];
+		let timer = 0;
+
+		const steps = (stage: HTMLElement, n: number) => stage.querySelectorAll<HTMLElement>(`[data-step="${n}"]`);
+		const show = (stage: HTMLElement, n: number) => {
+			steps(stage, n).forEach((el) => {
+				el.hidden = false;
+				// Follow the newest line inside the panel only; the page itself never moves.
+				const pane = el.closest<HTMLElement>('[data-pane]')!;
+				pane.scrollTop = pane.scrollHeight;
+			});
+			if (n === 4) stage.querySelectorAll<HTMLElement>('[data-fix]').forEach((m) => fix(m, true));
+		};
+		const fix = (m: HTMLElement, right: boolean) => {
+			m.textContent = (right ? m.dataset.right : m.dataset.wrong) ?? '';
+			m.classList.toggle('bad', !right);
+		};
+		const play = (stage: HTMLElement, from: number, to: number) => {
+			let n = from;
+			const next = () => {
+				show(stage, n);
+				if (n >= to) return;
+				const wait = still.matches ? 0 : PAUSE[n];
+				n++;
+				timer = window.setTimeout(next, wait);
+			};
+			next();
+		};
+		const reset = (stage: HTMLElement) => {
+			stage.querySelectorAll<HTMLElement>('[data-step], [data-no-msg]').forEach((el) => (el.hidden = true));
+			stage.querySelectorAll<HTMLElement>('[data-fix]').forEach((m) => fix(m, false));
+			stage.querySelectorAll<HTMLElement>('[data-pane]').forEach((p) => (p.scrollTop = 0));
+		};
+		const start = (i: number) => {
+			clearTimeout(timer);
+			picks.forEach((b, j) => b.setAttribute('aria-pressed', String(i === j)));
+			stages.forEach((s, j) => (s.hidden = i !== j));
+			reset(stages[i]);
+			play(stages[i], 0, GATE);
+		};
+
+		picks.forEach((b, i) => b.addEventListener('click', () => start(i)));
+		stages.forEach((stage) => {
+			const no = stage.querySelector<HTMLElement>('[data-no-msg]')!;
+			const gate = stage.querySelector<HTMLElement>('[data-gate]')!;
+			stage.querySelector('[data-yes]')!.addEventListener('click', () => {
+				gate.hidden = true;
+				no.hidden = true;
+				play(stage, GATE + 1, LAST);
+			});
+			stage.querySelector('[data-no]')!.addEventListener('click', () => {
+				// The refusal goes above the question, which stays open below it.
+				gate.before(no);
+				no.hidden = false;
+				const pane = gate.closest<HTMLElement>('[data-pane]')!;
+				pane.scrollTop = pane.scrollHeight;
+			});
+		});
+		demo.classList.add('live');
+		start(0);
+	}
+</script>
+
+<style>
+	.demo {
+		margin: 0 !important;
+	}
+	[hidden] {
+		display: none !important;
+	}
+	p {
+		margin: 0;
+	}
+
+	.pick {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.6rem;
+		margin-bottom: 1.25rem;
+	}
+	button {
+		font: inherit;
+		cursor: pointer;
+	}
+	.pick button {
+		padding: 0.65rem 1.1rem;
+		border: 1px solid var(--sl-color-gray-4);
+		border-radius: 999px;
+		background: transparent;
+		color: var(--sl-color-white);
+		font-weight: 500;
+		line-height: 1.3;
+		text-align: start;
+	}
+	.pick button:hover {
+		border-color: var(--sl-color-white);
+	}
+	.pick button[aria-pressed='true'] {
+		border-color: var(--sl-color-accent);
+		background: var(--sl-color-accent);
+		color: var(--pz-ink);
+	}
+
+	.stage {
+		display: grid;
+		border: 1px solid var(--sl-color-gray-5);
+		border-radius: 14px;
+		overflow: hidden;
+		background: var(--panel);
+	}
+	.demo {
+		--panel: #1a1917;
+		--bubble: #2f2d28;
+		--stop: #f08a82;
+	}
+	:global([data-theme='light']) .demo {
+		--panel: #fff;
+		--bubble: var(--sl-color-gray-6);
+		--stop: #a8322c;
+	}
+
+	.chat {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 0.9rem;
+		padding: 1.5rem;
+	}
+	.msg {
+		max-width: 36ch;
+		padding: 0.7rem 1rem;
+		border-radius: 14px 14px 14px 3px;
+		background: var(--bubble);
+		line-height: 1.5;
+		color: var(--sl-color-white);
+	}
+	.who {
+		display: block;
+		font-size: 0.8125rem;
+		color: var(--sl-color-gray-3);
+	}
+	.msg.you {
+		align-self: flex-end;
+		border-radius: 14px 14px 3px 14px;
+		background: var(--sl-color-accent);
+		color: var(--pz-ink);
+	}
+	.you .who {
+		color: inherit;
+	}
+	code {
+		font: 0.88em var(--__sl-font-mono);
+	}
+
+	/* The one place the page asks for something. */
+	.gate {
+		width: 100%;
+		padding: 1.1rem 1.2rem;
+		border: 3px solid var(--sl-color-accent);
+		border-radius: 14px;
+		line-height: 1.5;
+		color: var(--sl-color-white);
+	}
+	.btns {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.6rem;
+		margin-top: 0.9rem;
+	}
+	.btns button {
+		min-height: 2.75rem;
+		padding: 0.5rem 1.35rem;
+		border: 1px solid transparent;
+		border-radius: 8px;
+		font-weight: 700;
+	}
+	.yes {
+		background: var(--sl-color-accent);
+		color: var(--pz-ink);
+	}
+	.yes:hover {
+		filter: brightness(1.06);
+	}
+	.no {
+		background: transparent;
+		border-color: var(--sl-color-gray-4) !important;
+		color: var(--sl-color-white);
+	}
+	.no:hover {
+		border-color: var(--sl-color-white) !important;
+	}
+	/* Without the script there is nothing to press. */
+	.demo:not(.live) :is(.btns, .pick) {
+		display: none;
+	}
+
+	/* What the job did while nobody was watching. */
+	.log {
+		width: 100%;
+		line-height: 1.5;
+		color: var(--sl-color-white);
+	}
+	.log p {
+		margin-top: 0.8rem;
+	}
+	table {
+		display: table;
+		width: 100%;
+		border-collapse: collapse;
+		font-variant-numeric: tabular-nums;
+	}
+	th,
+	td {
+		padding: 0.45rem 0;
+		border: 0;
+		border-bottom: 1px solid var(--sl-color-gray-5);
+		text-align: start;
+		color: inherit;
+	}
+	th:first-child {
+		width: 4.5rem;
+	}
+	th {
+		font-size: 0.875rem;
+		font-weight: 600;
+	}
+	td.stopped {
+		font-weight: 600;
+		color: var(--stop);
+	}
+
+	.term {
+		background: var(--pz-ink);
+		color: var(--pz-paper);
+		padding-bottom: 1rem;
+		overflow: auto;
+	}
+	.file {
+		padding: 0.75rem 1.5rem;
+		border-bottom: 1px solid #45423b;
+		font-size: 0.9375rem;
+		color: #b9b5a9;
+	}
+	.file.later {
+		margin-top: 1rem;
+		border-top: 1px solid #45423b;
+	}
+	pre {
+		margin: 0;
+		padding: 0.9rem 1.5rem 0;
+		font: 0.875rem / 1.7 var(--__sl-font-mono);
+	}
+	.sql {
+		padding-block: 1rem;
+		border-bottom: 1px solid #45423b;
+	}
+	.dim {
+		color: #a19d91;
+	}
+	.err {
+		color: #f08a82;
+		font-weight: 600;
+	}
+	.ok {
+		color: #9dbb75;
+		font-weight: 600;
+	}
+	mark {
+		background: none;
+		color: #9dbb75;
+	}
+	mark.bad {
+		color: #f08a82;
+		text-decoration: underline wavy;
+		text-underline-offset: 0.3em;
+	}
+
+	.source {
+		margin-top: 0.9rem;
+		max-width: 75ch;
+		font-size: 0.875rem;
+		color: var(--sl-color-gray-3);
+	}
+
+	@media (min-width: 60rem) {
+		.stage {
+			grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+			height: 37rem;
+		}
+		.chat {
+			overflow-y: auto;
+		}
+	}
+	@media (max-width: 59.99rem) {
+		.live .chat {
+			min-height: 27rem;
+		}
+		.live .term {
+			height: 24rem;
+		}
+	}
+	@media (max-width: 40rem) {
+		.chat {
+			padding: 1rem;
+		}
+		pre,
+		.file {
+			padding-inline: 1rem;
+		}
+		pre {
+			font-size: 0.78rem;
+		}
+	}
+</style>

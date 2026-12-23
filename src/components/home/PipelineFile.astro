@@ -1,0 +1,197 @@
+---
+/**
+ * What is left when the agent is done: the pipeline file of the revenue job in Demo.astro
+ * (its write options in connections.yml instead of the call), with a pipe on each line that
+ * touches data. ref() and source() bring rows in from the left edge of the screen, sink()
+ * takes them out to the right.
+ *
+ * The pipes are drawn in pixels against a fixed line height, so `--line`, `--head` and `--pad`
+ * and the y values in the two SVGs belong together: line n is centered at
+ * head + pad + line * (n - 1) + line / 2, which gives 80 for line 1, 208 for 5 and 240 for 6.
+ * Below 66rem there is no room beside the file, so the pipes run top to bottom instead.
+ */
+---
+
+<figure class="pf not-content">
+	<div class="ins">
+		<svg class="wide" width="1600" height="400" aria-hidden="true">
+			<g class="pipe">
+				<path d="M0 110H1500Q1530 110 1530 140V178Q1530 208 1560 208H1600"></path>
+				<path d="M0 308H1500Q1530 308 1530 280V268Q1530 240 1560 240H1600"></path>
+			</g>
+		</svg>
+		<p class="end a"><strong>stg_orders</strong><span>another pipeline</span></p>
+		<p class="end b"><strong>customers</strong><span>a file, a table or an API</span></p>
+	</div>
+
+	<div class="file">
+		<p class="name">pipelines/daily_revenue.sql</p>
+		<pre tabindex="0" aria-label="Contents of pipelines/daily_revenue.sql"><code><span class="k">INSERT INTO</span> <b>{"{{ sink('warehouse', 'daily_revenue') }}"}</b>
+<span class="k">SELECT</span>
+    o.order_date, c.region,
+    sum(o.amount) <span class="k">AS</span> revenue
+<span class="k">FROM</span> <b>{"{{ ref('stg_orders') }}"}</b> <span class="k">AS</span> o
+<span class="k">JOIN</span> <b>{"{{ source('shop', 'customers') }}"}</b> <span class="k">AS</span> c
+  <span class="k">ON</span> c.id = o.customer_id
+<span class="k">GROUP BY</span> o.order_date, c.region</code></pre>
+	</div>
+
+	<div class="out">
+		<svg class="wide" width="1600" height="400" aria-hidden="true">
+			<g class="pipe"><path d="M0 80H40Q70 80 70 110V180Q70 210 100 210H1600"></path></g>
+		</svg>
+		<p class="end c"><strong>daily_revenue</strong><span>a file or a table</span></p>
+	</div>
+</figure>
+
+<style>
+	.pf {
+		--line: 32px;
+		--head: 44px;
+		--pad: 20px;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) 35rem minmax(0, 1fr);
+		margin: clamp(2.5rem, 5vw, 4rem) 0 0;
+		color: var(--sl-color-white);
+	}
+	.file {
+		position: relative;
+		z-index: 1;
+		background: var(--pz-ink);
+		color: var(--pz-paper);
+		border-radius: 10px;
+		outline: 1px solid var(--sl-color-gray-5);
+	}
+	.name {
+		margin: 0;
+		height: var(--head);
+		padding-inline: 28px;
+		display: flex;
+		align-items: center;
+		border-bottom: 1px solid #45423b;
+		font-size: 0.9375rem;
+		color: #b9b5a9;
+	}
+	pre {
+		margin: 0;
+		padding: var(--pad) 28px;
+		overflow-x: auto;
+		font: 1rem / var(--line) var(--__sl-font-mono);
+	}
+	code {
+		font: inherit;
+	}
+	.k {
+		color: #b9b5a9;
+	}
+	b {
+		font-weight: 600;
+		color: var(--sl-color-accent);
+	}
+
+	.ins,
+	.out {
+		position: relative;
+	}
+	.wide {
+		position: absolute;
+		top: 0;
+		max-width: none;
+	}
+	.ins .wide {
+		right: 0;
+	}
+	.out .wide {
+		left: 0;
+	}
+	.pipe path {
+		fill: none;
+		stroke: var(--sl-color-white);
+		stroke-width: 14;
+	}
+	.end {
+		position: absolute;
+		margin: 0;
+		display: grid;
+		line-height: 1.35;
+		font-size: 0.9375rem;
+	}
+	.end strong {
+		font-size: 1.125rem;
+		font-weight: 700;
+	}
+	.a {
+		left: 0;
+		top: 46px;
+	}
+	.b {
+		left: 0;
+		top: 324px;
+	}
+	.c {
+		right: 0;
+		top: 146px;
+	}
+
+	@media (max-width: 72rem) and (min-width: 66.01rem) {
+		.pf {
+			grid-template-columns: minmax(0, 1fr) 33rem minmax(0, 1fr);
+		}
+		pre,
+		.name {
+			padding-inline: 20px;
+		}
+	}
+	@media (max-width: 66rem) {
+		.pf {
+			grid-template-columns: minmax(0, 40rem);
+		}
+		.wide {
+			display: none;
+		}
+		.ins {
+			display: grid;
+			grid-template-columns: 1fr 1fr;
+			gap: 0 1rem;
+			padding-inline: 1rem;
+		}
+		.out {
+			padding-inline: 1rem;
+		}
+		.end {
+			position: static;
+			font-size: 0.875rem;
+		}
+		.end strong {
+			font-size: 1rem;
+		}
+		/* A stub of pipe between each name and the file. */
+		.ins .end {
+			align-content: end;
+		}
+		.ins .end::after,
+		.out .end::before {
+			content: '';
+			width: 14px;
+			height: 2.25rem;
+			margin-block: 0.6rem 0;
+			margin-inline-start: 1.25rem;
+			background: var(--sl-color-white);
+		}
+		.out .end::before {
+			margin-block: 0 0.6rem;
+		}
+	}
+	@media (max-width: 40rem) {
+		.pf {
+			--line: 26px;
+		}
+		pre,
+		.name {
+			padding-inline: 14px;
+		}
+		pre {
+			font-size: clamp(0.55rem, 2.85vw, 0.9rem);
+		}
+	}
+</style>

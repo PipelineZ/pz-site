@@ -95,5 +95,5 @@
 
 	<!-- Post heading, overlaid on the plainer upper-left of the cropped background -->
 	<text x="70" y="300" font-family="Arial, sans-serif" font-size="60" font-weight="800" fill="#0D0D0D">Backfill</text>
-	<text x="70" y="380" font-family="Arial, sans-serif" font-size="60" font-weight="800" fill="#FAC409">in slices</text>
+	<text x="70" y="380" font-family="Arial, sans-serif" font-size="60" font-weight="800" fill="#0D0D0D">in slices</text>
 </svg>

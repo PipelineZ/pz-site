@@ -58,7 +58,25 @@ export default defineConfig({
 				'A lightweight, developer-first batch data pipeline engine for SQL-based ETL/ELT, powered by DuckDB, that can run anywhere without requiring a data platform.',
 			// Code blocks read better dark — keep them that way on both themes
 			// rather than following the site's own light/dark toggle.
-			expressiveCode: { themes: ['github-dark'] },
+			expressiveCode: {
+				themes: ['github-dark'],
+				styleOverrides: {
+					borderRadius: '10px',
+					borderColor: '#45423b',
+					codeBackground: '#1a1a17',
+					frames: {
+						editorBackground: '#1a1a17',
+						terminalBackground: '#1a1a17',
+						editorTabBarBackground: '#24231f',
+						editorActiveTabBackground: '#1a1a17',
+						editorActiveTabIndicatorTopColor: '#fac105',
+						editorTabBarBorderBottomColor: '#45423b',
+						terminalTitlebarBackground: '#24231f',
+						terminalTitlebarBorderBottomColor: '#45423b',
+						frameBoxShadowCssValue: 'none',
+					},
+				},
+			},
 			// <fastdraw-diagram> draws the diagrams under /diagrams live (zoom, pan, page theme,
 			// "Open in FastDraw"). Until it loads, or without JavaScript, the PNGs inside it show.
 			// FASTDRAW_EMBED points it at another build, e.g. a local FastDraw checkout's dist-editor.
@@ -233,9 +251,9 @@ export default defineConfig({
 				SocialIcons: './src/components/SocialIcons.astro',
 			},
 			customCss: [
-				// Geist carries the display voice (hero, headings, nav, wordmark);
-				// body text stays on Starlight's system stack.
-				'@fontsource-variable/geist',
+				// Inter for everything read, JetBrains Mono for code. theme.css assigns them.
+				'@fontsource-variable/inter',
+				'@fontsource-variable/jetbrains-mono',
 				'./src/styles/theme.css',
 				'./src/styles/landing.css',
 			],

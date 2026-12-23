@@ -61,7 +61,7 @@ fail() {
   exit 1
 }
 
-if ! (cd "$SITE" && npx astro build); then
+if ! (cd "$SITE" && npx astro build --force); then
   fail "build failed"
 fi
 
