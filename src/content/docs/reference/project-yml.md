@@ -32,6 +32,12 @@ extensions:
 vars:
   min_amount: 10
   statuses: [shipped, returned]
+  # The long form declares a type, for editors and forms (pz 0.30.0).
+  region:
+    type: string
+    default: eu
+    description: Sales region the report covers
+    options: [eu, us]
 
 engine:
   threads: 4
@@ -69,7 +75,7 @@ gets the targeted `PZ0347`.
 | `pz` | string | none | Engine version constraint, e.g. `">=1.0 <2.0"`. Reserved and accepted; not enforced against the running build yet. |
 | `connectors` | list of `{package, version}` | empty | Non-builtin connector packages `pz restore` resolves. Builtin connectors ([localfiles](/connectors/localfiles/), [postgres](/connectors/postgres/), [s3](/connectors/s3/), [sqlserver](/connectors/sqlserver/), [azureblob](/connectors/azureblob/), [gcs](/connectors/gcs/), [http](/connectors/http/), [mysql](/connectors/mysql/), [sqlite](/connectors/sqlite/), [duckdb](/connectors/duckdb/), [ducklake](/connectors/ducklake/), [motherduck](/connectors/motherduck/), [quack](/connectors/quack/), [iceberg](/connectors/iceberg/), [sftp](/connectors/sftp/)) need no entry. Quote `version:`, e.g. `version: "1.10"` — a bare decimal like `1.10` is the YAML number `1.1`, a different package, and is refused rather than silently restored wrong. |
 | `extensions` | list of extension names | empty | DuckDB extensions, core or community, that pipeline SQL calls. See [`extensions:`](#extensions) below. |
-| `vars` | map of name to value | empty | Project variables, read in SQL via `{{ var('name') }}`. Overridable per invocation with `pz run --vars '{...}'`. Values may reference `${VAR}`. |
+| `vars` | map of name to value | empty | Project variables, read in SQL via `{{ var('name') }}`. Overridable per invocation with `pz run --vars '{...}'`. Values may reference `${VAR}`. A var may declare a type: see [`vars:`](#vars). |
 | `engine` | map | see below | Concurrency, batching, and DuckDB settings. |
 | `retention` | map, or `off`/`false`/`no` | `keep_last: 10` | Automatic disk reclamation at the end of every run. |
 | `state` | map | `backend: local` | Where watermarks, run results, and the run-event stream live. |
@@ -106,6 +112,43 @@ extensions:
 - **Security:** an extension is native code that runs inside pz with the run's data and
   credentials. A community extension can be published by anyone; list one only if you trust it.
 
+## `vars:`
+
+A var is a name and a value. The short form is the value itself (`min_amount: 10`). The long form
+(pz 0.30.0) declares a type, so an editor or a form can offer the right input and pz can check every
+value given:
+
+```yaml
+vars:
+  since:
+    type: date
+    default: 2026-01-01
+    description: First order date the backfill reads
+  region:
+    type: string
+    default: eu
+    options: [eu, us]
+```
+
+| Key | Meaning |
+|---|---|
+| `type` | `string`, `integer`, `number`, `boolean` or `date` (`yyyy-MM-dd`). |
+| `default` | Required. The value used when `--vars` does not set the var. May use `${VAR}`. |
+| `description` | Plain text shown next to the var. Cannot use `${VAR}`. |
+| `options` | A non-empty list: the only values the var accepts. Cannot use `${VAR}`. |
+
+A mapping is the long form only when `type` is one of the five types and its keys are only these
+four; any other mapping stays a plain var, as before. The default and every `--vars` value are
+coerced to the type, and a string that spells a value of the type is accepted (`"10"` for an
+integer, `"true"` for a boolean), since environment values and form fields are text. A value that
+is not of the type, or not one of `options`, is `PZ0138`. The error never prints a `--vars` value,
+a value read from the environment, or the value of a var whose name looks like a credential.
+
+The compiled manifest lists every var under `vars[]` (`name`, `type`, `default`, `description`,
+`options`). A var whose default reads the environment, or whose name looks like a credential, is
+listed with `withheld: true` and only its name and type: its value is this machine's and may be a
+secret.
+
 ## `engine:`
 
 Every sub-key below is malformed-value errors as `PZ0120`, aggregated: a typo'd `threads:
@@ -117,6 +160,7 @@ banana` is refused, never silently defaulted.
 | `batch_bytes` | integer, 1MiB–512MiB | `33554432` (32MiB) | Target size of one Arrow batch on the universal (non-native) execution path. |
 | `force_universal` | bool | `false` | Force every entity through the universal batch path, skipping native scan/copy tiers. |
 | `check_samples` | bool | `true` | Project-wide default for whether a failing check reports sample violating rows. |
+| `check_blocks` | `sink`\|`none` | `none` | Project-wide default for whether a failing check holds back the sink writes downstream of it (pz 0.30.0). Applies to `severity: error` checks only; a check's own `blocks:` overrides it. See [Checks](/concepts/checks/#blocking-checks). |
 | `node_timeout` | duration | unbounded | The longest one attempt of one node may run before it is cancelled. Applies per attempt, per node — a node retried after a transient failure gets the full duration again. |
 | `duckdb.memory_limit` | string | DuckDB's own default | DuckDB's `memory_limit` setting, e.g. `4GiB`. |
 | `duckdb.threads` | integer | DuckDB's own default | DuckDB's own thread pool size, independent of `engine.threads`. |
@@ -237,6 +281,7 @@ publishes a `source_drift_detected` event and continues; `fail` fails the load n
 | [`PZ0124`](/reference/error-codes/) | `state:` is malformed, names an unknown backend, or sets a key that backend does not accept. |
 | [`PZ0125`](/reference/error-codes/) | `state.connection` names an entity that does not resolve to usable credentials. |
 | [`PZ0126`](/reference/error-codes/) | `on_source_drift:` is not `ignore`, `warn`, or `fail`. |
+| [`PZ0138`](/reference/error-codes/) | A typed var is wrong: an unknown `type`, a missing `default`, `options` that are not a list, `${VAR}` in `options` or `description`, or a default or `--vars` value that is not of the type or not one of its options. |
 | [`PZ0331`](/reference/error-codes/) | A source's observed schema drifted from its baseline under `on_source_drift: fail`. |
 | [`PZ0347`](/reference/error-codes/) | A top-level `outputs:` block is present. That block is retired; declare each place as a connection in `connections.yml`. |
 | [`PZ0352`](/reference/error-codes/) | A top-level `feeds:` key is present. Feeds are host configuration now, set via `PZ_FEEDS` or `pz restore --feeds`. |

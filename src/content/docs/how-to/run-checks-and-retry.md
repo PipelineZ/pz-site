@@ -52,10 +52,10 @@ the next run starts after what the test read.
 
 ### 2. Gate a run behind checks passing
 
-A check is observational. It fails the run but does not stop its pipeline's sink writes: the
-check and the write are siblings, not a gate in front of a door, and checks do not block sink
-writes yet. See [Checks](/concepts/checks/#checks-observe-they-dont-gate) for why. If bad data
-must never reach a destination, chain the two commands yourself:
+By default a check observes: it fails the run but does not stop its pipeline's sink writes. Since
+pz 0.30.0 a check with `blocks: sink` (or every error check, with `engine.check_blocks: sink`)
+skips the sink writes downstream of it when it fails; see
+[Checks](/concepts/checks/#blocking-checks). Without it, chain the two commands yourself:
 
 ```console
 $ pz test && pz run --all

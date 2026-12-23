@@ -59,38 +59,69 @@ check to depend on. See [Pipelines](/concepts/pipelines/) for what makes a pipel
 
 ### Check node names
 
-Each check compiles to a node named after its pipeline, type, and columns —
+Each check compiles to a node named after its pipeline, type, and columns:
 `check_<pipeline>_<type>_<columns>` (or `check_<pipeline>_<name>` for `custom_sql`, using its
-`name` option) — which is what `--select` and console output show. When two distinct checks on
-one pipeline would land on the same conventional name, such as two `row_count` checks or
-`not_null: [a_b]` beside `not_null: [a, b]`, the later ones get a numeric suffix: `_2`, `_3`, and
-so on. The first check to claim a name keeps the plain conventional name, so a project with no
-collisions is unchanged. Two checks that are entirely identical — same type, same columns, same
-options — are refused at compile time (`PZ0113`) rather than silently deduplicated.
+`name` option). When two distinct checks on one pipeline would land on the same conventional name,
+such as two `row_count` checks or `not_null: [a_b]` beside `not_null: [a, b]`, the later ones get a
+numeric suffix: `_2`, `_3`, and so on. Two checks that are entirely identical (same type, same
+columns, same options) are refused at compile time (`PZ0113`) rather than silently deduplicated.
 
-### Checks observe, they don't gate
+Since pz 0.30.0 a check also has a canonical name, which console output, `run_results.json` and the
+events show: `<pipeline>:<type>(<columns>)`, such as `orders_enriched:not_null(id,email)`, or
+`<pipeline>:<name>` for `custom_sql`. Every verb accepts either name. `severity:` and `blocks:` never
+change a check's name or id.
 
-A check node depends only on the pipeline it checks. It has no edge to that pipeline's sink
-writes. That means a failing check fails the run, but does not stop the flagged rows from
-landing at their destination: the check and the write are siblings, not a gate in front of a
-door.
+### Severity: warn or error
 
-Checks do not block sink writes yet. Treat a red check as an alarm on data that already shipped,
-not as a precondition for shipping it. When you need an actual gate, run the checks first and
-only load if they pass:
+A check is `severity: error` by default: when it finds violations, its node fails and the run
+exits `1`. A `severity: warn` check that finds violations succeeds instead and carries what it
+found as a warning:
+
+```yaml
+checks:
+  - accepted_values: { column: status, values: [shipped, returned], severity: warn }
+```
+
+The console prints the node as succeeded with a `warning:` line under it, and `run_results.json`
+and the `node_completed` event carry it as `warning` (a string, the message a failing check would
+carry, masked the same way). A warn check never fails the run.
+
+### Blocking checks
+
+By default a check observes: it depends only on the pipeline it checks, so a failing check fails
+the run but does not stop the rows from landing at their destination. Since pz 0.30.0 a check can
+gate the writes instead, with `blocks: sink`:
+
+```yaml
+checks:
+  - not_null: { columns: [id], blocks: sink }
+```
+
+A blocking check holds back every sink write downstream of the pipeline it checks, directly or
+through other pipelines that `ref()` it. When it fails, those sink writes are skipped: the console
+prints `skip <sink> (blocked by <check>)`, and `run_results.json` and the `node_completed` event
+carry `status: skipped` with `blockedBy` set to the check's canonical name. Sinks that do not read
+the checked pipeline still run.
+
+To make every error check block, set the project default in `project.yml`:
+
+```yaml
+engine:
+  check_blocks: sink
+```
+
+A check's own `blocks: none` opts it out. The default applies to `severity: error` checks only: a
+warn check never blocks, and `severity: warn` with `blocks: sink` on the same check is `PZ0113`.
+
+Before 0.30.0 the way to gate a load was to run the checks first, and it still works for a
+project that does not set `blocks:`:
 
 ```console
 $ pz test && pz run --all
 ```
 
-`pz test` runs the checks and their required ancestors, the owning pipeline and its sources,
-without touching any sink. Chained with `pz run --all`, the load only happens behind a fully
-green check pass. The `--all` matters: a project with two or more independent flows, like the
-`sample` template, refuses a bare `pz run` with `PZ0215`. To gate one flow, select its checks
-and name the flow: `pz test --select 'orders_enriched+' && pz run orders_enriched` (a bare
-`--select orders_enriched` matches the pipeline, not its checks, so it runs none). The chain reads every
-source twice, once for the checks and once for the load, and a source that changed in between
-is loaded unchecked.
+The chain reads every source twice, once for the checks and once for the load, and a source that
+changed in between is loaded unchecked; `blocks: sink` checks the same data the sink writes.
 
 ### `check_samples` and per-check overrides
 
@@ -102,6 +133,13 @@ own `sample_values: false`:
 checks:
   - not_null: { columns: [id], sample_values: false }
 ```
+
+From pz 0.30.0 a sample shows less while masking is in use. When the project marks any column
+`redact: true` or `pii: true`, or `policy.yml` has any `hide_columns` rule (for any environment or
+actor), a sample shows a value only for a column the check names directly that is top-level, of a
+scalar type (numbers, text, boolean, dates, times, intervals, UUIDs) and not withheld; every other
+column reads `•••`. A `custom_sql` check's sample is dropped (`samples withheld`), since its SQL can
+rename any column, and a `freshness` check on a withheld column does not print its latest value.
 
 ### Exit code
 

@@ -19,14 +19,17 @@ over stdio, so any editor with an LSP client can use it. The server's command is
 
 | Feature | What you get |
 |---|---|
-| Diagnostics | On open and save: every `PZ` code the project reports, with its range, related locations and fingerprint. |
+| Diagnostics | As you type (pz 0.30.0; on open and save before): every `PZ` code the project reports, with its range, related locations and fingerprint. |
 | Quick fixes | A diagnostic's fixes as code actions (see [Apply a fix from a diagnostic](/how-to/apply-a-fix-from-a-diagnostic/)). Offered only while the buffer is the text that was analysed. |
 | Hover | On a pipeline: its compiled SQL with its columns and upstream nodes. In `connections.yml`: the documentation of an option, from the connector's published schema. |
 | Completion | Names inside `ref()`, `source()` and `sink()`; and in `connections.yml`, keys, `connector:` names and enum values. |
+| Go to definition | pz 0.30.0. From a `ref()` to the pipeline's file; from a `source()` or `sink()` to the entity in `connections.yml`. |
 
 Analysis is a compile plus a dry bind against DuckDB, with every environment variable replaced by a
-placeholder. Nothing is extracted and no variable's value reaches the editor. It reads saved files, so
-diagnostics follow the last save, not unsaved edits; hover and completion read the live buffer. Positions are converted correctly for non-ASCII text.
+placeholder. Nothing is extracted and no variable's value reaches the editor. Since pz 0.30.0 it analyses the
+open buffers laid over the saved project, 300 ms after you stop typing, so diagnostics follow unsaved edits;
+see [Editor integration](/how-to/editor-integration/) for the rules an unsaved buffer runs under. Hover and
+completion read the live buffer. Positions are converted correctly for non-ASCII text.
 
 ## Steps
 

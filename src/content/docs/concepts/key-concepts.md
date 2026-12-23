@@ -80,6 +80,10 @@ A node is one unit of work in the dependency graph. There are exactly four kinds
 (load an entity), **Pipeline** (run one SQL transform), **Check** (run one assertion), and
 **SinkWrite** (write one entity out). Every line of `pz run`'s output reports one node finishing.
 
+A node has an internal name (`src_raw__orders`) and, since pz 0.30.0, a canonical name that reads
+the way you wrote it (`raw.orders`). Every verb accepts both; see
+[Selecting nodes](/concepts/selecting-nodes/#canonical-names).
+
 See [How a run works](/concepts/how-a-run-works/).
 
 ## Run
