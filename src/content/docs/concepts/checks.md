@@ -163,7 +163,9 @@ value. For an incremental pipeline the checked relation is this run's slice, not
 A value read from a cell (a freshness check's `latest` and age) is withheld, `withheld: "marked"`,
 when its column is marked `redact: true` or `pii: true` anywhere in the project, under any name, or
 hidden by any `hide_columns` rule. Counts are never withheld. An agent reading the run through the
-MCP server gets counts only while the project marks or hides any column, as with profiles.
+MCP server gets counts only while the project marks or hides any column, as with profiles: a
+check's failure message is replaced by the counts it measured, in run envelopes and in a sandbox
+change report, and a failing freshness check does not print its newest value.
 
 ### Data as of
 
