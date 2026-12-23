@@ -1,74 +1,135 @@
 /* ---- Brand color scheme -----------------------------------------------
- * Replaces the default Catppuccin theme with PipelineZ's own palette: a
- * flat, fully achromatic neutral scale (duckdb.org-inspired — their
- * --grey-* tokens have zero saturation, no warm or cool tint at all) and
- * a lemon-yellow accent (hue 46, hand-tuned from DuckDB's own #fff100 per
- * duckdb.org/design/manual via theme-lab — see src/pages/theme-lab.astro)
- * as the one saturated color, used sparingly rather than as an ambient
- * background wash.
+ * Warm paper and ink neutrals, the brand yellow for surfaces and fills, and
+ * teal for anything that is text you can click. The same palette family as
+ * the PipelineX web UI, so the two products look related.
  *
- * Only the primitive tokens are set (white/gray-1..6/black, accent-low/
- * accent/accent-high) — Starlight derives everything else (bg, text,
- * bg-nav, bg-sidebar, hairlines, ...) from these in its own stylesheet, so
- * overriding the primitives re-themes the whole site without needing to
- * chase every derived variable. Selectors and variable names mirror
- * Starlight's own props.css: https://github.com/withastro/starlight/blob/main/packages/starlight/style/props.css
+ * Yellow is never a text color on a light ground (it has almost no contrast
+ * there). Use --sl-color-accent for fills, with --pz-ink on top of it, and
+ * --sl-color-text-accent for links, labels and current items.
  *
- * The scale runs one step shorter than it used to: this project briefly
- * had its own extra gray-7 step (lighter than gray-6, for surfaces like
- * homepage cards that want to read as raised without the extra contrast of
- * gray-6/gray-5) tacked on past Starlight's native gray-1..6. Rather than
- * keep a 7th token around, that step's value now IS gray-6, everything
- * else shifted down to make room, and the old gray-1 (the scale's least-
- * used, most extreme end) was dropped.
+ * Starlight derives most of its colors from the primitives (white, gray-1..7,
+ * black, accent-*), so overriding those re-themes the whole site. The few
+ * derived ones set here are where its default pick does not fit. Names mirror
+ * Starlight's own props.css:
+ * https://github.com/withastro/starlight/blob/main/packages/starlight/style/props.css
  */
 :root {
-	/* Dark (default) — true near-black #0D0D0D background, true-gray text */
-	--sl-color-white: #f2f2f2;
-	--sl-color-gray-1: #b2b2b2;
-	--sl-color-gray-2: #808080;
-	--sl-color-gray-3: #4c4c4c;
-	--sl-color-gray-4: #262626;
-	--sl-color-gray-5: #1a1a1a;
-	--sl-color-gray-6: #2b2b2b;
-	--sl-color-black: #0d0d0d;
+	--sl-font: 'Inter Variable';
+	--sl-font-mono: 'JetBrains Mono Variable';
 
-	--sl-color-accent-low: hsl(46, 46%, 18%);
-	--sl-color-accent: hsl(46, 96%, 50%);
-	--sl-color-accent-high: hsl(46, 96%, 80%);
+	/* Fixed on both themes: what sits on a yellow or an always-dark surface. */
+	--pz-ink: #1a1a17;
+	--pz-paper: #f2f0e8;
 
-	--sl-nav-height: 5rem;
+	/* Dark (default) */
+	--sl-color-white: #f2f0e8;
+	--sl-color-gray-1: #dedacd;
+	--sl-color-gray-2: #c4c0b4;
+	--sl-color-gray-3: #a19d91;
+	--sl-color-gray-4: #55514a;
+	--sl-color-gray-5: #3a3834;
+	--sl-color-gray-6: #1c1b19;
+	--sl-color-black: #0f0f0e;
+
+	--sl-color-accent-low: #3a2f08;
+	--sl-color-accent: #fac105;
+	--sl-color-accent-high: #ffe08a;
+
+	--sl-color-text-accent: #5cc3c6;
+	--sl-color-text-invert: var(--pz-ink);
+	--sl-color-bg-accent: var(--sl-color-accent);
+	--sl-color-bg-nav: var(--sl-color-black);
+	--sl-color-bg-sidebar: var(--sl-color-black);
+	--sl-color-bg-inline-code: #282622;
+	--sl-color-hairline-light: var(--sl-color-gray-5);
+	--sl-color-hairline: var(--sl-color-gray-5);
+	--sl-color-hairline-shade: var(--sl-color-gray-5);
+
+	--sl-nav-height: 4.5rem;
 }
 
 :root[data-theme='light'] {
-	/* Light — true near-white #FAFAFA background, true-gray ink */
-	--sl-color-white: #0d0d0d;
-	--sl-color-gray-1: #333333;
-	--sl-color-gray-2: #666666;
-	--sl-color-gray-3: #999999;
-	--sl-color-gray-4: #cccccc;
-	--sl-color-gray-5: #e6e6e6;
-	--sl-color-gray-6: #f6f6f6;
-	--sl-color-black: #fafafa;
+	--sl-color-white: #1a1a17;
+	--sl-color-gray-1: #2e2c27;
+	--sl-color-gray-2: #504d46;
+	--sl-color-gray-3: #6b675d;
+	--sl-color-gray-4: #b5b0a2;
+	--sl-color-gray-5: #dad7cc;
+	--sl-color-gray-6: #f0eee7;
+	--sl-color-gray-7: #f7f6f1;
+	--sl-color-black: #fafaf7;
 
-	--sl-color-accent-high: hsl(46, 91%, 26%);
-	--sl-color-accent: hsl(46, 96%, 50%);
-	--sl-color-accent-low: hsl(46, 76%, 88%);
+	--sl-color-accent-low: #fdeeb5;
+	--sl-color-accent: #fac105;
+	--sl-color-accent-high: #6b4f00;
+
+	--sl-color-text: var(--sl-color-gray-1);
+	--sl-color-text-accent: #0b6f73;
+	--sl-color-text-invert: var(--pz-ink);
+	--sl-color-bg-accent: var(--sl-color-accent);
+	--sl-color-bg-nav: var(--sl-color-black);
+	--sl-color-bg-inline-code: #ebe8de;
+	--sl-color-hairline-light: var(--sl-color-gray-5);
+	--sl-color-hairline: var(--sl-color-gray-5);
+	--sl-color-hairline-shade: var(--sl-color-gray-5);
 }
 
-/* Prose hyperlinks: Starlight's default paints them accent-colored at rest
- * and flips to white on hover — the accent is meant to sit sparingly, so
- * invert that: normal text color at rest, accent only on hover. */
-.sl-markdown-content a:not(:where(.not-content *)) {
-	color: var(--sl-color-white);
+/* Headings carry the display voice: heavy, tight, evenly broken. */
+h1,
+.sl-markdown-content :is(h2, h3, h4):not(:where(.not-content *)) {
+	letter-spacing: -0.025em;
+	text-wrap: balance;
+}
+h1,
+.sl-markdown-content h2:not(:where(.not-content *)) {
+	font-weight: 800;
+	line-height: 1.1;
+}
+.sl-markdown-content :is(h3, h4):not(:where(.not-content *)) {
+	font-weight: 700;
+	line-height: 1.2;
+}
+/* Starlight's desktop h2 and h3 are nearly the size of the page title. */
+@media (min-width: 50em) {
+	:root {
+		--sl-text-h2: 1.875rem;
+		--sl-text-h3: 1.375rem;
+		--sl-text-h4: 1.125rem;
+	}
+}
+
+.sl-markdown-content code:not(:where(.not-content *)) {
+	border-radius: 4px;
+	font-size: 0.88em;
 }
 .sl-markdown-content a:hover:not(:where(.not-content *)) {
-	color: var(--sl-color-text-accent);
+	color: var(--sl-color-white);
+}
+:focus-visible {
+	outline: 3px solid var(--sl-color-text-accent);
+	outline-offset: 3px;
 }
 
-/* starlight-versions dropdown: match the top nav's face and weight. */
+/* No ligatures: JetBrains Mono would join the two hyphens of a CLI flag. Important,
+   because any `font:` shorthand on a code element turns them back on. */
+:is(code, kbd, samp, pre) {
+	font-variant-ligatures: none !important;
+}
+
+/* Code blocks: rounded and flat like every other panel, no drop shadow. */
+.expressive-code .frame {
+	box-shadow: none;
+}
+
+/* The page you are on, in the sidebar: ink on yellow. Starlight fills it with
+   the text accent, which here is teal. */
+.sidebar-content a:not(.pz-mobile-section)[aria-current='page'],
+.sidebar-content a:not(.pz-mobile-section)[aria-current='page']:is(:hover, :focus) {
+	background-color: var(--sl-color-accent);
+	color: var(--pz-ink);
+}
+
 starlight-version-select select {
-	font-family: 'Geist Variable', var(--sl-font-system);
 	font-weight: 600;
 	font-size: var(--sl-text-sm);
 }

@@ -1,0 +1,55 @@
+---
+/** Who does what. Yellow marks the person's part, here and everywhere else on the page. */
+const ROLES = [
+	{ who: 'You', mine: true, does: ['Describe the job', 'Approve the first run', 'Own the schedule'] },
+	{ who: 'Your agent', does: ['Writes the pipeline as SQL', 'Fixes what pz reports', 'Tries it on a small sample'] },
+	{ who: 'pz', does: ['Checks every draft', 'Refuses a run you haven’t approved', 'Stops a load when the data is bad'] },
+];
+---
+
+<div class="roles not-content">
+	{ROLES.map((r) => (
+		<div class:list={{ mine: r.mine }}>
+			<h3>{r.who}</h3>
+			<ul>{r.does.map((d) => <li>{d}</li>)}</ul>
+		</div>
+	))}
+</div>
+
+<style>
+	.roles {
+		display: grid;
+		gap: 2rem;
+		margin-top: 2.5rem;
+	}
+	.roles > div {
+		padding-block-start: 1.25rem;
+		border-top: 6px solid var(--sl-color-gray-5);
+	}
+	.roles > .mine {
+		border-color: var(--sl-color-accent);
+	}
+	h3 {
+		margin: 0 0 0.75rem;
+		font-size: 1.5rem;
+		font-weight: 700;
+		letter-spacing: -0.025em;
+		line-height: 1.2;
+		color: var(--sl-color-white);
+	}
+	ul {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: grid;
+		gap: 0.5rem;
+		font-size: 1.0625rem;
+		line-height: 1.5;
+		color: var(--sl-color-gray-2);
+	}
+	@media (min-width: 48rem) {
+		.roles {
+			grid-template-columns: repeat(3, minmax(0, 1fr));
+		}
+	}
+</style>

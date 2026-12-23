@@ -1,0 +1,66 @@
+---
+/** What an agent can do at each setting. Checked against the tool list `pz mcp` returns (0.31.0). */
+const ROWS = [
+	{
+		set: 'pz mcp',
+		can: 'Read the project, write pipelines, check them and plan a run.',
+		not: 'It can’t see your rows or move any data.',
+	},
+	{
+		set: '--allow-data',
+		can: 'Also look at sample rows and do sandbox runs.',
+		not: 'Columns you mark as private stay masked. The rows it does see go to your AI provider.',
+	},
+	{
+		set: '--allow-run',
+		can: 'Also run pipelines for real.',
+		not: 'It’s a separate switch, so an agent can run a pipeline without being shown its rows.',
+	},
+	{
+		set: 'policy.yml',
+		can: 'Narrow any of this down.',
+		not: 'Choose which connections it may use, how many rows it may write and what needs your approval.',
+	},
+];
+---
+
+<dl class="limits not-content">
+	{ROWS.map((r) => (
+		<div>
+			<dt><code>{r.set}</code></dt>
+			<dd><strong>{r.can}</strong> {r.not}</dd>
+		</div>
+	))}
+</dl>
+
+<style>
+	.limits {
+		margin: 2.5rem 0 0;
+	}
+	.limits > div {
+		display: grid;
+		gap: 0.4rem 3rem;
+		padding-block: 1.25rem;
+		border-top: 1px solid var(--sl-color-gray-5);
+	}
+	dt code {
+		font: 600 1.125rem/1.6 var(--__sl-font-mono);
+		color: var(--sl-color-white);
+	}
+	dd {
+		margin: 0;
+		max-width: 62ch;
+		font-size: 1.0625rem;
+		line-height: 1.6;
+		color: var(--sl-color-gray-2);
+	}
+	strong {
+		font-weight: 600;
+		color: var(--sl-color-white);
+	}
+	@media (min-width: 48rem) {
+		.limits > div {
+			grid-template-columns: 15rem minmax(0, 1fr);
+		}
+	}
+</style>
