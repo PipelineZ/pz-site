@@ -42,7 +42,6 @@ warehouse:
 | `partition_column` | No | – | A numeric or date column to range-partition the read across. |
 | `partitions` | No | `1` | Partition count, `1`-`16`. Only takes effect with `partition_column`. |
 | `publication` | No | `pz_{connection}` | The logical-replication publication name for `sync: {mode: cdc}` reads. |
-| `poll_idle_timeout` | No | `5s` | How long a CDC read waits for new changes before yielding, once caught up. |
 
 `columns`, `sync`, and `retry` under `read:` are the shared keys documented in the
 [connections.yml reference](/reference/connections-yml/); `rate_limit` belongs on the connection.
@@ -56,6 +55,9 @@ entities:
         mode: cdc
       publication: pz_orders_feed
 ```
+
+Once it has caught up, a CDC read waits five seconds for new changes and then ends. This wait is
+fixed.
 
 See [Capture changes with CDC](/how-to/capture-changes-with-cdc/) for the publication and
 replication-slot setup this requires on the server.
