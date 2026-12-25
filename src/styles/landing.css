@@ -84,6 +84,11 @@
 	color: var(--sl-color-gray-2);
 }
 
+/* The demo resets its own margins; under a heading it needs the gap back. */
+.pz-section > .sl-heading-wrapper + .demo {
+	margin-top: 1.75rem !important;
+}
+
 /* A caveat under a section, quieter than its intro. */
 .pz-note {
 	margin-top: 2rem !important;

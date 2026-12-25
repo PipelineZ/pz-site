@@ -142,6 +142,7 @@ const CASES: Case[] = [
 		{CASES.map((c, i) => (
 			<button type="button" data-pick={i} aria-pressed={i === 0 ? 'true' : 'false'}>{c.job}</button>
 		))}
+		<button type="button" class="skip" data-skip>Skip ahead</button>
 	</div>
 
 	{CASES.map((c, i) => (
@@ -213,9 +214,15 @@ const CASES: Case[] = [
 		/** How long to stay on a step before the next one, in ms. Long enough to read it. */
 		const PAUSE = [700, 900, 1700, 1900, 1100, 1000, 1200, 0, 900, 1100, 1900, 1600, 0];
 		let timer = 0;
+		/** The step the replay stands on and where it is headed, for "Skip ahead". */
+		let at = 0;
+		let goal = GATE;
+		const skip = demo.querySelector<HTMLButtonElement>('[data-skip]')!;
 
 		const steps = (stage: HTMLElement, n: number) => stage.querySelectorAll<HTMLElement>(`[data-step="${n}"]`);
 		const show = (stage: HTMLElement, n: number) => {
+			at = n;
+			skip.hidden = n === GATE || n >= LAST;
 			steps(stage, n).forEach((el) => {
 				el.hidden = false;
 				// Follow the newest line inside the panel only; the page itself never moves.
@@ -230,6 +237,7 @@ const CASES: Case[] = [
 		};
 		const play = (stage: HTMLElement, from: number, to: number) => {
 			let n = from;
+			goal = to;
 			const next = () => {
 				show(stage, n);
 				if (n >= to) return;
@@ -244,15 +252,32 @@ const CASES: Case[] = [
 			stage.querySelectorAll<HTMLElement>('[data-fix]').forEach((m) => fix(m, false));
 			stage.querySelectorAll<HTMLElement>('[data-pane]').forEach((p) => (p.scrollTop = 0));
 		};
-		const start = (i: number) => {
+		const open = (i: number) => {
 			clearTimeout(timer);
 			picks.forEach((b, j) => b.setAttribute('aria-pressed', String(i === j)));
 			stages.forEach((s, j) => (s.hidden = i !== j));
 			reset(stages[i]);
-			play(stages[i], 0, GATE);
+			// Open on the question and the first draft, never on two empty panels.
+			show(stages[i], 0);
+			show(stages[i], 1);
 		};
+		const start = (i: number) => {
+			begin.disconnect();
+			open(i);
+			play(stages[i], 2, GATE);
+		};
+		// The demo sits below the first screen: wait there on its opening until it is in view.
+		const begin = new IntersectionObserver(([e]) => e.isIntersecting && start(0), { threshold: 0.3 });
 
 		picks.forEach((b, i) => b.addEventListener('click', () => start(i)));
+		skip.addEventListener('click', () => {
+			begin.disconnect();
+			clearTimeout(timer);
+			const stage = stages.find((s) => !s.hidden)!;
+			while (at < goal) show(stage, at + 1);
+			// This button is gone now; hand keyboard focus to what it skipped to.
+			if (at === GATE) stage.querySelector<HTMLElement>('[data-yes]')!.focus({ preventScroll: true });
+		});
 		stages.forEach((stage) => {
 			const no = stage.querySelector<HTMLElement>('[data-no-msg]')!;
 			const gate = stage.querySelector<HTMLElement>('[data-gate]')!;
@@ -270,7 +295,8 @@ const CASES: Case[] = [
 			});
 		});
 		demo.classList.add('live');
-		start(0);
+		open(0);
+		begin.observe(demo);
 	}
 </script>
 
@@ -312,6 +338,12 @@ const CASES: Case[] = [
 		border-color: var(--sl-color-accent);
 		background: var(--sl-color-accent);
 		color: var(--pz-ink);
+	}
+
+	.pick .skip {
+		border-color: transparent;
+		text-decoration: underline;
+		text-underline-offset: 0.3em;
 	}
 
 	.stage {

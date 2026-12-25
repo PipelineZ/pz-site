@@ -1,0 +1,12 @@
+---
+/**
+ * The homepage opens with its own picture (home/Opening.astro). Any other page with a `hero`,
+ * such as Starlight's 404, keeps Starlight's.
+ */
+import Default from '@astrojs/starlight/components/Hero.astro';
+import Opening from './home/Opening.astro';
+
+const isHome = Astro.locals.starlightRoute.id === '';
+---
+
+{isHome ? <Opening /> : <Default />}
