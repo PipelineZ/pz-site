@@ -56,7 +56,8 @@ pass silently at run time and only show up under `--connect`.
 
 A write's `schema_policy` says how the sink reconciles an existing target's columns against the
 data it's about to write. It only changes behavior on connectors writing into a pre-existing,
-typed target: today that's `postgres` and `sqlserver`.
+typed target: `postgres` and `sqlserver`, and the external bigquery, clickhouse, databricks and
+snowflake connectors.
 
 ```yaml title="connections.yml"
 entities:
@@ -71,7 +72,7 @@ entities:
 |---|---|
 | `fail_on_change` (default) | Compares every declared column by name and type. Any mismatch fails the write, naming the column and both types. |
 | `additive` | Same comparison, but also adds the one soft-delete marker column a CDC merge writes when `on_delete: soft` is set. It adds no other columns. |
-| `evolve` | Recognized, but refused. Both `postgres` and `sqlserver` reject the write with a clean error rather than altering the target's shape. |
+| `evolve` | Adds a column the target lacks, on the external bigquery, clickhouse, databricks and snowflake connectors. It never changes a type or drops a column. See [Schema evolution](/connectors/external/#schema-evolution). `postgres` and `sqlserver` refuse it with a clean error. |
 
 ## Verify
 
@@ -102,7 +103,7 @@ after a schema-driven edit.
 | `PZ0331` under `--connect` | A declared column is missing or retyped. Update `columns:`, or align the source. |
 | `PZ0331` at run time on a write | The target table's columns no longer match. Apply the `ALTER TABLE` the error names, or drop and let the sink recreate. |
 | An extraction query failing, naming a column | A source column was removed or renamed. Update `columns:` and any SQL that references it. |
-| A write refusing `schema_policy: evolve` | Neither `postgres` nor `sqlserver` implements automatic evolution. Use `fail_on_change` or `additive` instead. |
+| A write refusing `schema_policy: evolve` | Neither `postgres` nor `sqlserver` implements automatic evolution. Use `fail_on_change` or `additive` instead. On an external connector, check that its version is one that [supports it](/connectors/external/#schema-evolution). |
 | A retype that never surfaced until `--connect` | A retype landing on the same underlying Arrow type is invisible at run time. Run `--connect` after any suspected upstream DDL change. |
 | A source column added upstream, doing nothing | This is by design: extra fetched columns are tolerated and pruned. Add it to `columns:` when you want it. |
 | A new column never shows up in a run-time drift warning | Since pz 0.12.0, run-time drift on a native scan covers only the columns the pipeline reads. See [Detect source drift at run time](/how-to/schema-drift/#what-is-compared). |

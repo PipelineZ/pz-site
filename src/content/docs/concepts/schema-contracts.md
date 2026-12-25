@@ -115,11 +115,12 @@ data it is about to write:
 |---|---|
 | `fail_on_change` (default) | Compares every declared column by name and type against the existing target. Any mismatch fails the write, naming the column and both types. |
 | `additive` | Same comparison, but on `postgres` and `sqlserver` it also adds one specific missing column: the soft-delete marker a CDC-fed merge writes when `on_delete: soft` is set. It does not add arbitrary new columns. |
-| `evolve` | Recognized, but not implemented. A sink that sees it refuses the write with a clean error rather than attempting to alter the target's shape. |
+| `evolve` | Adds a column the target lacks, on the external bigquery, clickhouse, databricks and snowflake connectors. It never changes a type or drops a column. See [Schema evolution](/connectors/external/#schema-evolution). The builtin sinks do not implement it: `postgres` and `sqlserver` refuse the write with a clean error. |
 
 `schema_policy` only changes behavior on connectors that write into a pre-existing, typed target:
-today that means `postgres` and `sqlserver`. A target that doesn't exist yet is always created
-from the write's own schema, regardless of policy.
+`postgres` and `sqlserver`, and those four external ones, whose exact comparison is in each one's
+README. A target that doesn't exist yet is always created from the write's own schema, regardless of
+policy.
 
 ```yaml
 entities:
