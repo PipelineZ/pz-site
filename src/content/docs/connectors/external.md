@@ -90,8 +90,9 @@ connectors:
 `TIME` and a `BIGNUMERIC` wider than 38 digits arrive as text; to use such a `BIGNUMERIC` as an
 incremental cursor, cast it to `numeric` in a `query:` read. Writes need `bigquery.dataEditor` and
 `bigquery.jobUser`; reads need `bigquery.dataViewer` and `bigquery.readSessionUser`.
-[`schema_policy: evolve`](#schema-evolution) adds missing columns to the target. Merge and replace,
-`evolve`, multi-stream reads, and view refusal are exercised against real BigQuery only by an
+[`schema_policy: evolve`](#schema-evolution) adds missing columns to the target; it has been tested
+against a fake server, not yet real BigQuery. Merge and replace,
+multi-stream reads, and view refusal are exercised against real BigQuery only by an
 env-gated live suite (the emulator its CI runs cannot do them), so
 watch those paths on your first run. The package is Native AOT and ships `linux-x64`, `linux-arm64`,
 `osx-arm64`, and `win-x64`, but only `linux-x64` has actually been exercised by its own CI. See its
@@ -161,7 +162,7 @@ connectors:
 
 **Before you install it:** the container must already exist — partition key and throughput are
 yours to provision. The change feed does not carry deletes, and it cannot be combined with `query:`,
-`partitions:` or a watermark. Cosmos stores every number as a double, so the sink refuses an integer beyond
+`partitions:` or a watermark; it has been tested against the emulator only. Cosmos stores every number as a double, so the sink refuses an integer beyond
 2^53 rather than round it, writes decimals as strings, and a `json` column read as text is written
 back as a string. An inferred schema follows the head of the container in `_ts` order; declare
 `fields:` for a pipeline that must not change shape. `consistency` may only lower the account's
