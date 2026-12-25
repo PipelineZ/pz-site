@@ -74,6 +74,20 @@
 	--sl-color-hairline-shade: var(--sl-color-gray-5);
 }
 
+/* The fixed header must not cover what has keyboard focus or was linked to. */
+html {
+	scroll-padding-top: calc(var(--sl-nav-height) + var(--sl-mobile-toc-height, 0rem) + 1rem);
+}
+@media (prefers-reduced-motion: reduce) {
+	*,
+	::before,
+	::after {
+		transition-duration: 0.01ms !important;
+		animation-duration: 0.01ms !important;
+		animation-iteration-count: 1 !important;
+	}
+}
+
 /* Headings carry the display voice: heavy, tight, evenly broken. */
 h1,
 .sl-markdown-content :is(h2, h3, h4):not(:where(.not-content *)) {

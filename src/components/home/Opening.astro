@@ -1,0 +1,189 @@
+---
+/**
+ * The homepage hero: a request becomes a pipeline shaped like the Z of the logo. An AI builds it, a
+ * check holds the load back because one order is in twice, the AI proposes a fix, someone approves,
+ * and six orders land in a table. It plays once, about 11 seconds, and rests on the finished table.
+ *
+ * It is an illustration, not a recording: Demo.astro below replays real runs. A check holds a load
+ * back only with `blocks: sink`, and a real fix is a changed pipeline and a new run.
+ *
+ * opening-scene.js draws it on the canvas and reads the request from this markup. With reduced
+ * motion it draws only the finished picture; without JavaScript the picture is left out.
+ */
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const { data } = Astro.locals.starlightRoute.entry;
+---
+
+<div class="opening" data-opening>
+	<canvas
+		role="img"
+		aria-label="An AI builds a data pipeline from a one-line request. A check stops the load because one order is in twice, the AI suggests keeping just one, and after approval six clean orders land in one table."
+	></canvas>
+	<div class="top" data-top>
+		<h1 id="_top" data-page-title>{data.hero?.title ?? data.title}</h1>
+		<p class="ask">
+			<span class="words"><span class="full" data-ask>Clean up our orders and put them in one table</span><span data-typed aria-hidden="true"></span></span>
+			<span class="send" data-send aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"></path></svg></span>
+		</p>
+	</div>
+	<button type="button" class="replay" data-replay hidden>Replay</button>
+	<div class="actions">
+		<a class="primary" href={base + '/how-to/use-with-an-ai-agent/'}>Connect your AI</a>
+		<a href="#see-an-example">See an example</a>
+	</div>
+</div>
+
+<script>
+	import './opening-scene.js';
+</script>
+
+<style>
+	/* As wide as the screen; .main-frame clips what a scrollbar would add (landing.css). */
+	.opening {
+		position: relative;
+		width: 100vw;
+		margin-inline: calc(50% - 50vw);
+		height: clamp(41rem, calc(100svh - var(--sl-nav-height)), 60rem);
+	}
+	canvas {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+	}
+	.top {
+		position: relative;
+		padding: clamp(1rem, 3.5vh, 2.5rem) 1.25rem 0;
+		text-align: center;
+		pointer-events: none;
+	}
+	h1 {
+		margin: 0;
+		font-size: clamp(2.75rem, 6.6vw, 5.75rem);
+		letter-spacing: -0.05em;
+		line-height: 1;
+		color: var(--sl-color-white);
+	}
+	.ask {
+		display: inline-flex;
+		align-items: center;
+		gap: 1rem;
+		min-height: 3.75rem;
+		margin: 1.5rem 0 0;
+		padding: 0.5rem 0.55rem 0.5rem 1.5rem;
+		border: 1px solid var(--sl-color-gray-5);
+		border-radius: 2rem;
+		background: var(--sl-color-gray-6);
+		color: var(--sl-color-white);
+		font-size: clamp(1rem, 1.4vw, 1.1875rem);
+		font-weight: 500;
+		line-height: 1.5;
+		text-align: start;
+	}
+	:global([data-theme='light']) .ask {
+		background: #fff;
+	}
+	/* The full request holds the space and is what a screen reader gets; the typed copy sits on it. */
+	.words {
+		display: grid;
+	}
+	.words > * {
+		grid-area: 1 / 1;
+	}
+	.full {
+		opacity: 0;
+	}
+	.send {
+		flex: none;
+		display: grid;
+		place-items: center;
+		width: 2.6rem;
+		height: 2.6rem;
+		border-radius: 50%;
+		background: var(--sl-color-accent);
+		color: var(--pz-ink);
+		transition: scale 200ms ease;
+	}
+	.send:global(.press) {
+		scale: 0.82;
+	}
+	svg {
+		width: 1.3rem;
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 3;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+	.replay {
+		position: absolute;
+		translate: -50% -50%;
+		min-height: 44px;
+		padding: 0 0.75rem;
+		border: 0;
+		background: none;
+		color: var(--sl-color-white);
+		font: 600 0.9375rem var(--__sl-font);
+		text-decoration: underline;
+		text-underline-offset: 0.25em;
+		cursor: pointer;
+	}
+	.actions {
+		position: absolute;
+		inset: auto 0 clamp(1rem, 3vh, 2rem);
+		display: flex;
+		justify-content: center;
+		gap: 0.75rem;
+	}
+	.actions a {
+		padding: 0.85rem 1.35rem;
+		border: 1px solid var(--sl-color-white);
+		border-radius: var(--pz-radius-sm);
+		background: var(--sl-color-black);
+		color: var(--sl-color-white);
+		font-size: 1.0625rem;
+		font-weight: 700;
+		line-height: 1;
+		white-space: nowrap;
+		text-decoration: none;
+	}
+	.actions .primary {
+		border-color: var(--sl-color-accent);
+		background: var(--sl-color-accent);
+		color: var(--pz-ink);
+	}
+	.actions a:hover {
+		filter: brightness(1.06);
+	}
+	/* The upright drawing (the same breakpoint as in opening-scene.js). */
+	@media (max-width: 64rem) {
+		.opening {
+			height: calc(16.5rem + min(172vw, 50rem) + 5.5rem);
+		}
+		.actions {
+			gap: 0.5rem;
+		}
+		.actions a {
+			padding: 0.9rem 0.85rem;
+			font-size: 1rem;
+		}
+	}
+	@media (max-width: 22rem) {
+		.actions a {
+			padding: 0.95rem 0.6rem;
+			font-size: 0.875rem;
+		}
+	}
+	@media (scripting: none) {
+		.opening {
+			height: auto;
+			padding-bottom: 7rem;
+		}
+		canvas {
+			display: none;
+		}
+		.full {
+			opacity: 1;
+		}
+	}
+</style>
