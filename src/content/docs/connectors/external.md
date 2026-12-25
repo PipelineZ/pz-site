@@ -35,7 +35,7 @@ for your platform and talks to it over PCP, so each needs **pz 0.5.1 or newer**.
 deltalake and snowflake before 0.2.0 were in-process packages, which `PZ0360` refuses; pin 0.2.0
 or later.
 
-The versions pinned below are built on `Pz.Connectors.Sdk` 0.22.0 (github on 0.19.0) and carry
+The versions pinned below are built on `Pz.Connectors.Sdk` 0.31.1 and carry
 [nested columns](#nested-columns), which need pz 0.22.0; on an older pz they run without them.
 Earlier releases of the
 bigquery, cosmosdb, databricks, deltalake, elasticsearch, mongodb and snowflake connectors fail
@@ -83,14 +83,16 @@ last-write-wins on the session's own sequence and null-safe keys). Auth is a ser
 ```yaml title="project.yml"
 connectors:
   - package: Pz.Connector.BigQuery
-    version: 0.5.0
+    version: 0.6.0
 ```
 
-**Before you install it:** views are refused on read — point `query:` at them instead. a `BIGNUMERIC`
-column cannot land as-is (DuckDB has no decimal256) — read it through `query:` with a cast. Writes need `bigquery.dataEditor` and
-`bigquery.jobUser`; reads need `bigquery.dataViewer` and `bigquery.readSessionUser`. `schema_policy:
-evolve` is not supported. Merge and replace, multi-stream reads, and view refusal are exercised
-against real BigQuery only by an env-gated live suite (the emulator its CI runs cannot do them), so
+**Before you install it:** views are refused on read — point `query:` at them instead. `BYTES`,
+`TIME` and a `BIGNUMERIC` wider than 38 digits arrive as text; to use such a `BIGNUMERIC` as an
+incremental cursor, cast it to `numeric` in a `query:` read. Writes need `bigquery.dataEditor` and
+`bigquery.jobUser`; reads need `bigquery.dataViewer` and `bigquery.readSessionUser`.
+[`schema_policy: evolve`](#schema-evolution) adds missing columns to the target. Merge and replace,
+`evolve`, multi-stream reads, and view refusal are exercised against real BigQuery only by an
+env-gated live suite (the emulator its CI runs cannot do them), so
 watch those paths on your first run. The package is Native AOT and ships `linux-x64`, `linux-arm64`,
 `osx-arm64`, and `win-x64`, but only `linux-x64` has actually been exercised by its own CI. See its
 [README](https://github.com/PipelineZ/pz-connector-bigquery#readme) for the type tables, the error
@@ -104,9 +106,10 @@ predicate and a limit become the `SELECT`, and a predicate ClickHouse cannot par
 warning in pz's log while DuckDB still filters locally. Incremental cursor bounds travel as typed
 query parameters; `DateTime`/`DateTime64` bounds are compared as instants, so neither the column's
 nor the server's timezone can shift them. `query:` runs any ClickHouse SQL as written and still
-applies the cursor bounds. Types whose Arrow form is unusable are cast on the server: `Date`
-becomes `date32`, `DateTime` a timestamp with its timezone, and Enum, UUID, IP and 128/256-bit
-integers become strings. A query that fails partway through its result fails the read rather than
+applies the cursor bounds. Types pz cannot load are converted on the server to the nearest one that
+keeps the value: narrow integers widen, `UInt64` becomes `decimal(20, 0)`, `DateTime` a timestamp in
+microseconds, and Enum, UUID, IP, `FixedString` and 128/256-bit integers become strings. A query that
+fails partway through its result fails the read rather than
 landing a short one. The sink streams batches into a `_pz_stg_<tag>` staging table and finishes
 with one step on the target: `append` (`INSERT … SELECT`), `replace` (a shadow table swapped in
 with `EXCHANGE TABLES`, which keeps the target's own engine, `ORDER BY` and partitioning), or
@@ -118,11 +121,13 @@ targets) are supported. A private CA is set with `tls_ca_file`.
 ```yaml title="project.yml"
 connectors:
   - package: Pz.Connector.ClickHouse
-    version: 0.4.0
+    version: 0.5.0
 ```
 
-**Before you install it:** this connector is built on `Pz.Connectors.Sdk` 0.11.0, and its tests run
-against ClickHouse 25.8 (a single server and a 2 shard × 2 replica cluster). ClickHouse Cloud is
+**Before you install it:** pin 0.4.2 or later. Earlier releases fail with `PZ0501` on many column
+types, `DateTime`, `Float32` and unsigned integers among them. The tests run
+against ClickHouse 25.8 (a single server and a 2 shard × 2 replica cluster).
+[`schema_policy: evolve`](#schema-evolution) adds missing columns to the target. ClickHouse Cloud is
 supported by design but has not been tested against a live service. With `replacing`, rows are
 deduplicated by background merges, so read the target with `FINAL` (or `argMax`) to see exactly
 one row per key. `delete_insert` is exact without `FINAL` but not atomic: for a moment, readers can
@@ -140,7 +145,9 @@ numbers as `int64` when every sampled value is integral, nested objects flattene
 columns, arrays and mixed-type fields landed as raw `json` text, system properties left out, `id`
 trailing. An incremental cursor and a bounded window wrap your own `query:` as a subquery with
 typed parameters (`_ts`, the server's epoch-seconds write time, is the natural cursor), each
-physical partition becomes a pz partition, and column pruning becomes a top-level projection. The
+physical partition becomes a pz partition, and column pruning becomes a top-level projection. With
+`change_feed: true`, the first run reads every document and each later run only those created or
+changed since; load it with `strategy: merge`. The
 sink writes documents in bulk mode: `append` (create per row, a conflict on an explicit `id` is
 fatal) and `merge` (upsert on the container's own `(partition key, id)` identity, so `keys` must be
 the id-forming columns). `replace` is refused: Cosmos has no container rename and no atomic
@@ -149,11 +156,12 @@ truncate.
 ```yaml title="project.yml"
 connectors:
   - package: Pz.Connector.CosmosDb
-    version: 0.5.0
+    version: 0.6.1
 ```
 
 **Before you install it:** the container must already exist — partition key and throughput are
-yours to provision. Cosmos stores every number as a double, so the sink refuses an integer beyond
+yours to provision. The change feed does not carry deletes, and it cannot be combined with `query:`,
+`partitions:` or a watermark. Cosmos stores every number as a double, so the sink refuses an integer beyond
 2^53 rather than round it, writes decimals as strings, and a `json` column read as text is written
 back as a string. An inferred schema follows the head of the container in `_ts` order; declare
 `fields:` for a pipeline that must not change shape. `consistency` may only lower the account's
@@ -171,8 +179,8 @@ Reads run on a SQL warehouse through the Statement Execution API and come back a
 presigned links: every result chunk is one partition, column pruning and a predicate become the
 statement's `select` list and `where` clause, and an incremental cursor's bounds travel as typed
 statement parameters rather than literals. `query:` runs any Databricks SQL statement as written.
-`ARRAY`/`MAP`/`STRUCT` and `INTERVAL` columns land as strings (`to_json` / `cast` in the statement)
-so the schema the probe declares is the schema the batches carry. The sink spools rows to Parquet,
+Types pz has no equivalent for are cast in the statement: `TINYINT` and `SMALLINT` to int, `FLOAT` to
+double, `BINARY` to base64 text, `INTERVAL` to a string. The sink spools rows to Parquet,
 uploads the files to a Unity Catalog volume with the Files API, and finishes with one statement on
 the target — `append` (`INSERT … SELECT FROM parquet.`…``), `replace` (`CREATE OR REPLACE TABLE … AS
 select`), or `merge` (null-safe keys, last write wins on the session's own sequence). Decimals and
@@ -182,16 +190,16 @@ Auth is a personal access token or a service principal's OAuth client credential
 ```yaml title="project.yml"
 connectors:
   - package: Pz.Connector.Databricks
-    version: 0.4.0
+    version: 0.5.0
 ```
 
 **Before you install it:** every read and every commit runs statements on the warehouse, billed as
 warehouse time, and a stopped serverless warehouse starts on the first one. Writes need
 `staging_volume` (a 3-part Unity Catalog volume name) with `READ VOLUME`/`WRITE VOLUME`, plus
 `CREATE TABLE`/`MODIFY` on the target schema; reads need `USE CATALOG`/`USE SCHEMA`/`SELECT`, and
-everything needs `CAN USE` on the warehouse. `schema_policy: evolve` is refused — the target either
-matches or the run fails. A `query:` read is never pushed down or watermarked; declare the cursor in
-the SQL itself. See the
+everything needs `CAN USE` on the warehouse. [`schema_policy: evolve`](#schema-evolution) adds missing
+columns to the target; it has been tested against a fake server, not yet a real workspace. A `query:`
+read is never pushed down or watermarked; declare the cursor in the SQL itself. See the
 [README](https://github.com/PipelineZ/pz-connector-databricks#readme) for the type tables, the error
 codes, and the live test setup.
 
@@ -199,12 +207,15 @@ codes, and the live test setup.
 
 Reads through DuckDB's `delta` extension, so rows never enter .NET on the read side. Writes —
 `append`, `replace`, `merge` — go through `delta-rs` instead, on the universal Arrow tier, since
-DuckDB has no native Delta write path.
+DuckDB has no native Delta write path. `compact_every` and `checkpoint_every` on an output compact
+small files and write a log checkpoint each time the table's version passes a multiple of them. Both
+are off by default, and a checkpoint can end `version:` reads older than the table's log retention
+(30 days by default).
 
 ```yaml title="project.yml"
 connectors:
   - package: Pz.Connector.DeltaLake
-    version: 0.6.0
+    version: 0.7.0
 ```
 
 **Before you install it:** it's a 200 MB download — the package ships a Native AOT binary plus
@@ -212,11 +223,10 @@ delta-rs's two Rust libraries for each of four platforms, and `pz restore` fetch
 (printing nothing while it does) before materializing only your platform's 150 MB, 138 MB of which
 is the Rust pair. And only
 `linux-x64` has actually been run against; `linux-arm64`, `osx-arm64`, and `win-x64` are shipped
-but never exercised by this connector's own suite, and `osx-x64` is not shipped. 0.3.0 does not
-declare an [ambient cloud identity](#ambient-cloud-identity), so its writes (delta-rs runs in the
-connector process) cannot use an `account_name`-only Azure root or a keyless S3 root where the
-identity lives in environment variables (Container Apps, App Service, AKS workload identity, IRSA,
-ECS); give keys in the connection, or run where a VM metadata endpoint provides the identity. See its
+but never exercised by this connector's own suite, and `osx-x64` is not shipped. An
+`account_name`-only Azure root or a keyless S3 root uses the host's
+[ambient cloud identity](#ambient-cloud-identity). Its tests talk to MinIO and Azurite, never to
+Amazon S3 or Azure Storage itself. See its
 [README](https://github.com/PipelineZ/pz-connector-deltalake#readme) for the full platform table,
 merge-cost numbers on a partitioned table, and what's proven per backend.
 
@@ -228,14 +238,15 @@ all type as a list of structs, everything else (`flattened`, geo, vectors, custo
 `nested` field with an untyped leaf) landed as JSON or text — plus a trailing `_id`.
 Reads page through a point in time, so a run sees one consistent version of the index; an
 incremental cursor (`cursor > watermark`) and a bounded window become a `range` clause alongside
-your own `query:` (Query DSL). The sink is `_bulk`: `append`, `merge` (`_id` from the keys, a
+your own `query:` (Query DSL). `partitions:` reads that snapshot in up to 32 slices side by side: four
+slices read 200,000 documents 60% faster. The sink is `_bulk`: `append`, `merge` (`_id` from the keys, a
 full-document upsert), and `replace` — a fresh index swapped in behind the output's alias in one
 atomic aliases request.
 
 ```yaml title="project.yml"
 connectors:
   - package: Pz.Connector.Elasticsearch
-    version: 0.4.0
+    version: 0.5.0
 ```
 
 **Before you install it:** it targets Elasticsearch 9.x through the official 9.x client — nothing
@@ -255,7 +266,9 @@ sequence number as of the run's start, and the per-partition sequence numbers st
 previous run pick up from there. Rows land in a fixed envelope — `event_hub, partition,
 sequence_number, offset, enqueued_time, partition_key, body, properties, content_type` — with
 `body` as text or base64 of the raw bytes and `properties` as a JSON object of the application
-properties. The sink is append-only send: whole-row JSON by default, or a verbatim `body:` column,
+properties. With `fields:`, a JSON body is read into typed columns instead, and the envelope's names
+get a leading underscore; a body that does not fit fails the read, or with `on_invalid: keep` lands in
+an `_invalid` column. The sink is append-only send: whole-row JSON by default, or a verbatim `body:` column,
 with optional `partition_key:`/`properties:` columns; rows sharing a partition key travel in the
 same batch and land on the same partition, so a low-cardinality key packs many rows per send while
 a near-unique one costs one send per row, and delivery is at-least-once — a sent event cannot be
@@ -265,11 +278,11 @@ Entra credential chain, a service principal, or managed identity.
 ```yaml title="project.yml"
 connectors:
   - package: Pz.Connector.EventHubs
-    version: 0.5.0
+    version: 0.6.0
 ```
 
-**Before you install it:** there's no checkpoint store / Event Processor and no Schema Registry —
-`body` arrives as text (or base64), so decode JSON or other payloads in SQL after landing. One
+**Before you install it:** there's no checkpoint store / Event Processor and no Schema Registry: JSON
+is the only payload it decodes, and anything else arrives as text (or base64). One
 event hub is one pz partition — there is no fan-out below the entity. A feed source paired with an
 `append` output needs `duplicates: accept` (incremental → append is otherwise a compile error,
 PZ0214); `replace` is refused outright. A stored sequence number that retention has already dropped
@@ -283,24 +296,28 @@ error codes, and what's proven.
 ## github
 
 Source only — reading GitHub's write APIs' side effects and abuse-detection limits into pz's
-append/merge/replace vocabulary would be its own design, not a same-repo add-on. Six entities read
-as `{owner}/{repo}/{kind}` — `issues`, `pulls`, `issues/comments`, `commits`, `releases`,
-`actions/runs` — each a fixed schema (these are API resources, not user tables). Incremental reads
-use whichever filter GitHub's own API actually supports per entity: `since=`/`created=` server-side
-where available, otherwise (`pulls`, `releases`) a client-side early stop once a page's row falls at
-or before the watermark. No third-party GitHub client — a plain `HttpClient` plus source-generated
+append/merge/replace vocabulary would be its own design, not a same-repo add-on. Nine entities read
+as `{owner}/{repo}/{kind}` — `issues`, `issues/comments`, `pulls`, `pulls/reviews`, `pulls/comments`,
+`commits`, `releases`, `actions/runs`, `actions/jobs` — and `{owner}/repos` lists an owner's
+repositories, each a fixed schema (these are API resources, not user tables). Incremental reads
+use whichever filter GitHub's own API actually supports per entity: `since=` server-side
+where available, otherwise a client-side early stop once a page's row falls at
+or before the watermark. Sign in with a personal access token or as a GitHub App. No third-party
+GitHub client — a plain `HttpClient` plus source-generated
 JSON, kept off the same AOT-compatibility bet the elasticsearch connector above had to route around.
 
 ```yaml title="project.yml"
 connectors:
   - package: Pz.Connector.Github
-    version: 0.3.0
+    version: 0.4.0
 ```
 
-**Before you install it:** a run created before the watermark advances past it, but which keeps
-updating afterward (`status: in_progress` → `completed`), is not re-read on a later incremental
-`actions/runs` sync — its final `status`/`conclusion` can go stale until a `pz run --full-refresh`.
-Personal-access-token auth only; no GitHub App / installation tokens. The package is Native AOT and
+**Before you install it:** an incremental `actions/runs` or `actions/jobs` read looks back
+`lookback_days` (7 by default) before the watermark for runs that finished late; one that takes longer
+than that keeps its old `status` until a `pz run --full-refresh`. Load runs with
+`strategy: merge` on `id`, since a changed run is read again. `pulls/reviews` and `actions/jobs` cost at least one request per changed pull
+request or run, so a first read of a large repository can use up an hour's rate limit. GitHub App
+sign-in has only been tested against a fake server. The package is Native AOT and
 ships `linux-x64`, `linux-arm64`, `osx-arm64`, and `win-x64`; its own CI runs the full suite against
 a fake GitHub server on both Linux and Windows (no docker dependency), but only `linux-x64`'s
 packaged binary is smoke-tested end to end. See its
@@ -312,18 +329,20 @@ tables, rate-limit handling, and the enterprise-server (`url:`) connection shape
 Reads as an offset-resumed feed source: each partition is bounded at its high watermark as of the
 run's start, and the stored offset token picks up from there on the next run. Rows land in a fixed
 text envelope — `topic, partition, offset, timestamp, key, value, headers` — with `key` and `value`
-as text and `headers` as a JSON object. The sink is append-only produce: whole-row JSON by default,
+as text and `headers` as a JSON object. `format:` reads the value into typed columns instead: `json`
+with declared `fields:`, or `avro` and `json_schema` with the schema taken from the connection's
+`schema_registry:`. The envelope's names then get a leading underscore; a value that does not fit fails
+the read, or with `on_invalid: keep` lands in an `_invalid` column. The sink is append-only produce: whole-row JSON by default,
 or a verbatim `value:` column, with optional `key:`/`headers:` columns; the producer is idempotent,
 giving at-least-once delivery across runs.
 
 ```yaml title="project.yml"
 connectors:
   - package: Pz.Connector.Kafka
-    version: 0.4.0
+    version: 0.5.0
 ```
 
-**Before you install it:** there's no Schema Registry / Avro / Protobuf decoding — `value` arrives
-as text, so decode Avro or Protobuf payloads in SQL after landing. A feed source paired with an
+**Before you install it:** Protobuf is not decoded. A feed source paired with an
 `append` output needs `duplicates: accept` (incremental → append is otherwise a compile error,
 PZ0214). A stored offset that retention has already dropped fails the run rather than silently
 skipping ahead — recover with `--full-refresh` or by clearing the offset through `pz state`. The
@@ -340,7 +359,9 @@ inferred from the first `sample_size` documents in `_id` order — scalars typed
 flattened into dotted columns, arrays and anything without a scalar spelling landed as canonical
 extended JSON, `_id` trailing as its 24-hex ObjectId. An incremental cursor and a bounded window
 become a typed `$gt`/`$lte` range on the cursor field, `$and`-ed with your own `filter:` (a MongoDB
-query in YAML or extended JSON). The sink is the driver's write path: `append` (ordered
+query in YAML or extended JSON). `partitions:` splits a full read into up to 32 `_id` ranges read side
+by side, which helps when the server is across a network: four were 40% faster with a 10 ms delay,
+and made no real difference on the same machine. The sink is the driver's write path: `append` (ordered
 `insertMany`), `merge` (upserting `replaceOne` per row, filter from the keys), and `replace` — a
 fresh collection carrying the output's indexes, renamed over the output with `dropTarget` in one
 server-side rename.
@@ -348,15 +369,16 @@ server-side rename.
 ```yaml title="project.yml"
 connectors:
   - package: Pz.Connector.MongoDb
-    version: 0.4.0
+    version: 0.5.0
 ```
 
 **Before you install it:** an inferred schema is only as stable as the head of the collection —
 declare `fields:` for a pipeline that must not change shape when the data does. A document value
 the column cannot hold losslessly (a fraction in an integer column, a decimal with more than nine
 fraction digits) fails the read naming the field and the `_id` rather than landing truncated; `string`
-and `json` are the escapes. There is no SQL predicate pushdown (`filter:` is the lever), no change
-streams, and one partition per read. The package is Native AOT — the driver's own reflective
+and `json` are the escapes. There is no SQL predicate pushdown (`filter:` is the lever) and no change
+streams. An incremental read that already has a watermark uses one partition whatever `partitions:`
+says. The package is Native AOT — the driver's own reflective
 serializer lookup is registered up front, and the native binary is run against a live server in CI —
 and ships `linux-x64`, `linux-arm64`, `osx-arm64`, and `win-x64`, but only `linux-x64` has actually
 been exercised by its own CI. See its
@@ -366,16 +388,18 @@ keys, and what's proven.
 ## snowflake
 
 Runs entirely on the universal Arrow-stream tier, both directions — a typed reader on the read
-side, a spool → PUT → COPY load on the write side. Key-pair (JWT) authentication only; there is no
-password-auth surface.
+side, a spool → PUT → COPY load on the write side. `auth:` signs in with a key pair (the default, from
+a file or inline), a programmatic access token, an OAuth token, or OAuth client credentials; there is
+no password-auth surface.
 
 ```yaml title="project.yml"
 connectors:
   - package: Pz.Connector.Snowflake
-    version: 0.5.0
+    version: 0.6.0
 ```
 
-**Before you install it:** prefer a glibc Linux host over Alpine — the driver's documented Linux
+**Before you install it:** the token and OAuth sign-ins and
+[`schema_policy: evolve`](#schema-evolution) have not been run against a real account yet. Prefer a glibc Linux host over Alpine — the driver's documented Linux
 support is glibc-based, and the self-contained binary is glibc-linked. There's no regional-endpoint
 option for GCP-hosted accounts, either. The package is self-contained rather than Native AOT, since
 `Snowflake.Data` binds through reflection; it ships `linux-x64`, `linux-arm64`, `osx-arm64`, and
@@ -384,6 +408,32 @@ option for GCP-hosted accounts, either. The package is self-contained rather tha
 against the project directory (the manifest declares a project-directory anchor). See its
 [README](https://github.com/PipelineZ/pz-connector-snowflake#readme) for connection keys, schema
 policy, and type mapping.
+
+## Schema evolution
+
+bigquery, clickhouse, databricks and snowflake implement `schema_policy: evolve` on a write: a column
+the pipeline produces and an existing target lacks is added before the rows land.
+
+```yaml title="connections.yml"
+entities:
+  analytics.orders:
+    write:
+      strategy: merge
+      keys: [order_id]
+      schema_policy: evolve
+```
+
+The rules are the same in all four:
+
+- The new column accepts nulls, and rows already in the target read null in it (empty for a clickhouse
+  list, map or struct and a bigquery repeated column).
+- A column's type is never changed and no column is dropped.
+- A missing merge key is refused: every existing row would hold a null key, so the merge would insert
+  them all again.
+- If the write fails after the column was added, the empty column stays, and the next run carries on from there.
+
+It needs bigquery 0.6.0, clickhouse 0.5.0, databricks 0.5.0 or snowflake 0.6.0, and a login that may
+alter the table. With the default, `fail_on_change`, a missing column fails the write.
 
 ## Nested columns
 
@@ -399,8 +449,8 @@ destination's own shape:
 | databricks | `STRUCT`, `ARRAY`, `MAP<STRING, T>`, rebuilt with `from_json` | `STRUCT`, `ARRAY`, `MAP`, typed; one with a leaf pz cannot type (BINARY, VARIANT) as JSON text |
 | deltalake | Delta struct, list (a fixed-size array too) and map, nulls at every level | Typed, through `delta_scan` |
 | elasticsearch | Objects and arrays; the index's mapping decides (the sink creates no `nested` mapping) | A `nested` field with typed leaves as a list of structs |
-| eventhubs | Objects and arrays in the JSON body | — (fixed envelope) |
-| kafka | Objects and arrays in the JSON value; a nested key or header column is refused | — (text envelope) |
+| eventhubs | Objects and arrays in the JSON body | Declared under `fields:` with a nested type; otherwise text |
+| kafka | Objects and arrays in the JSON value; a nested key or header column is refused | Declared under `fields:` with a nested type, or typed from the registry's schema; otherwise text |
 | mongodb | Sub-documents and arrays | Declared under `fields:` with a nested type; inference unchanged |
 | snowflake | `VARIANT`, through `parse_json` | `ARRAY`, `OBJECT`, `MAP`, `VARIANT` as JSON text; type them with a `columns:` contract |
 
@@ -426,6 +476,7 @@ task roles and GCP federation need. The full variable lists, and what they inclu
 |---|---|---|---|
 | bigquery | `gcp` | 0.3.0 | `auth: adc` through `GOOGLE_APPLICATION_CREDENTIALS` (workload identity federation) |
 | cosmosdb | `azure` | 0.3.0 | `auth: credential_chain` and `managed_identity` off a VM, and a service principal set through `AZURE_CLIENT_SECRET` |
+| deltalake | `aws`, `azure` | 0.4.0 | An S3 root with no keys, and an Azure root with only `account_name`, off a VM. Azure reads need 0.6.1. |
 | eventhubs | `azure` | 0.3.0 | `auth: credential_chain` and `managed_identity` off a VM, and a service principal set through `AZURE_CLIENT_SECRET` |
 
 Both sides need the new version: a declaring connector on an older pz, or an older connector on pz
