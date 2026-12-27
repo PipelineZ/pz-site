@@ -5,8 +5,8 @@ text "dbt-inspired batch ETL CLI for .NET. YAML + SQL in, DuckDB does the heavy 
 text "The 10-second version" at 40,124 style=eyebrow
 
 project: node "project" sub="YAML + SQL files" at 40,136 280x64
-compile: node "pz compile" sub="render SQL, build the DAG" at 384,136 280x64
-run:     focal "pz run" sub="DuckDB executes the DAG" at 728,136 280x64
+compile: node "pz compile" sub="render SQL, build the DAG" at 384,136 280x64 opens="./02-compile-dag.fdraw"
+run:     focal "pz run" sub="DuckDB executes the DAG" at 728,136 280x64 opens="./04-run-lifecycle.fdraw"
 result:  store "data written to sinks" sub="+ run_results.json" at 1072,136 280x64
 
 project -> compile
@@ -23,7 +23,7 @@ text "Sinks" at 1144,312 style=eyebrow
 
 land:  zone "land" at 280,328 120x272
 drain: zone "drain" at 992,328 120x272
-hub:   zone "DuckDB staging DB · .pz/runs/<run_id>/staging.duckdb" at 432,328 528x272
+hub:   zone "DuckDB staging DB · .pz/runs/<run_id>/staging.duckdb" at 432,328 528x272 opens="./03-data-plane.fdraw"
 
 src_sql:   external "SQL Server" sub="arrow stream (SqlClient)" at 40,352 208x64
 src_files: external "Local files" sub="CSV / JSON / Parquet" at 40,432 208x64

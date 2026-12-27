@@ -18,7 +18,7 @@ links to the page that explains its content in prose.
       <img class="dgm-dark" loading="lazy" decoding="async" src="/diagrams/01-overview-dark.png" alt="" aria-hidden="true" />
     </a>
   </fastdraw-diagram>
-  <figcaption>Drag to move the diagram; zoom with the buttons or Ctrl and scroll.</figcaption>
+  <figcaption>Click a box with cards behind it to see it in detail. Drag to move the diagram; zoom with the buttons or Ctrl and scroll.</figcaption>
 </figure>
 
 The whole machine in one picture: a project of YAML and SQL compiles into a DAG, DuckDB
@@ -67,7 +67,7 @@ how much data a single run claims (full load, incremental, or a bounded window).
       <img class="dgm-dark" loading="lazy" decoding="async" src="/diagrams/04-run-lifecycle-dark.png" alt="" aria-hidden="true" />
     </a>
   </fastdraw-diagram>
-  <figcaption>Drag to move the diagram; zoom with the buttons or Ctrl and scroll.</figcaption>
+  <figcaption>Click a box with cards behind it to see it in detail. Drag to move the diagram; zoom with the buttons or Ctrl and scroll.</figcaption>
 </figure>
 
 Zooms into `pz run` actually executing: the topological dispatcher under `engine.threads`, the

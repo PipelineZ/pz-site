@@ -34,7 +34,7 @@ once you know the phases, both make sense at a glance.
       <img class="dgm-dark" loading="lazy" decoding="async" src="/diagrams/04-run-lifecycle-dark.png" alt="" aria-hidden="true" />
     </a>
   </fastdraw-diagram>
-  <figcaption>Drag to move the diagram; zoom with the buttons or Ctrl and scroll.</figcaption>
+  <figcaption>Click a box with cards behind it to see it in detail. Drag to move the diagram; zoom with the buttons or Ctrl and scroll.</figcaption>
 </figure>
 
 ### Load
