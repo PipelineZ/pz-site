@@ -85,6 +85,6 @@ text "are skipped. Transient errors also retry in-run: the connector classifies 
 text "the engine backs off + jitters." at 688,920 style=caption
 text "retry config: engine default, then per connection, then per entity or output" at 688,948 style=small color=amber
 
-cb: node "circuit breaker per connection: N transient failures → open (cool-down) → half-open probe → closed" sub="waits don't consume attempts; give-up = PZ0506 (retryable): pz retry picks it back up once recovered" at 688,964 984x56 fill=amber/0.08 stroke=amber dash=5,4 title.align=left
+cb: node "circuit breaker per connection: N transient failures → open (cool-down) → half-open probe → closed" sub="waits don't consume attempts; give-up = PZ0506 (retryable): pz retry picks it back up once recovered" at 688,964 984x56 fill=amber/0.08 stroke=amber dash=5,4 title.align=left opens="./05-resilience-and-resume.fdraw"
 
 legend at 40,1052 swatch.amber/0.3="SourceLoad" swatch.link/0.3="Pipeline" swatch.violet/0.3="Check" swatch.teal/0.3="SinkWrite or success" swatch.rose/0.3="Failed" optional="Skipped" table="Terminal output or file" return="Skip propagates"

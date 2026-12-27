@@ -17,7 +17,7 @@ follows. If you're looking for how `pz` behaves as a user, start at
       <img class="dgm-dark" loading="lazy" decoding="async" src="/diagrams/01-overview-dark.png" alt="" aria-hidden="true" />
     </a>
   </fastdraw-diagram>
-  <figcaption>Drag to move the diagram; zoom with the buttons or Ctrl and scroll.</figcaption>
+  <figcaption>Click a box with cards behind it to see it in detail. Drag to move the diagram; zoom with the buttons or Ctrl and scroll.</figcaption>
 </figure>
 
 ## Design principles
